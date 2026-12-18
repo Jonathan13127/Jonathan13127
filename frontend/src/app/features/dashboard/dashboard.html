@@ -1,0 +1,125 @@
+<header class="page-header">
+  <div>
+    <h1>Bonjour {{ auth.user()?.displayName }}</h1>
+    <p class="muted">
+      Compte {{ roleLabels[auth.role() ?? 'user'] }}
+      @if (!auth.hasPremiumAccess()) {
+        · les enquêtes premium sont verrouillées
+      }
+    </p>
+  </div>
+  <a routerLink="/enquetes" class="btn btn--primary">Ouvrir une enquête</a>
+</header>
+
+@if (data.hasValue()) {
+  @let d = data.value();
+  <section class="stats">
+    <div class="stat">
+      <strong>{{ d.stats.gamesSolved }}</strong><span>parties résolues</span>
+    </div>
+    <div class="stat">
+      <strong>{{ d.stats.gamesInProgress }}</strong><span>en cours</span>
+    </div>
+    <div class="stat">
+      <strong>{{ d.stats.casesSolved }}</strong><span>enquêtes bouclées</span>
+    </div>
+    <div class="stat">
+      <strong>{{ d.stats.stepsSolvedByMe }}</strong><span>étapes résolues par vous</span>
+    </div>
+    <div class="stat">
+      <strong>{{ d.stats.coopGames }}</strong><span>parties en coop</span>
+    </div>
+    <div class="stat">
+      <strong>{{ d.stats.averageSolveMinutes ?? '—' }}</strong>
+      <span>min en moyenne par enquête</span>
+    </div>
+  </section>
+
+  <div class="grid grid--sidebar">
+    <div>
+      <h2>Parties en cours</h2>
+      @for (g of d.active; track g.id) {
+        <a class="card card--link game-row" [routerLink]="['/parties', g.id]">
+          <div>
+            <span class="badge" [attr.data-difficulty]="g.caseFile.difficulty">{{
+              g.caseFile.difficulty
+            }}</span>
+            <h3>{{ g.caseFile.title }}</h3>
+            <p class="meta">
+              {{
+                g.mode === 'solo' ? '🕵️ Solo' : '🤝 Coop · ' + g.players.length + '/' + g.maxPlayers
+              }}
+              · {{ statusLabels[g.status] }}
+            </p>
+          </div>
+          <div
+            class="progress"
+            [attr.aria-label]="'Étape ' + g.progress.current + ' sur ' + g.progress.total"
+          >
+            <div class="progress__bar" [style.width.%]="g.progress.percent"></div>
+            <span>{{ g.progress.current }}/{{ g.progress.total }} étapes</span>
+          </div>
+        </a>
+      } @empty {
+        <p class="muted">
+          Aucune partie en cours. <a routerLink="/enquetes">Choisissez une enquête</a>.
+        </p>
+      }
+
+      <h2>Historique</h2>
+      @for (g of d.history; track g.id) {
+        <a class="card card--link game-row" [routerLink]="['/parties', g.id]">
+          <div>
+            <h3>{{ g.caseFile.title }}</h3>
+            <p class="meta">
+              {{ g.status === 'resolue' ? '✅' : '✖️' }} {{ statusLabels[g.status] }} ·
+              {{ g.completedAt | date: 'dd/MM/yyyy' }} ·
+              {{ g.mode === 'solo' ? 'solo' : g.players.length + ' joueurs' }}
+            </p>
+          </div>
+          <span class="muted">{{ g.progress.current }}/{{ g.progress.total }}</span>
+        </a>
+      } @empty {
+        <p class="muted">Vos enquêtes terminées apparaîtront ici.</p>
+      }
+    </div>
+
+    <aside>
+      <section class="card">
+        <h3>Rejoindre une partie</h3>
+        <p class="muted">Saisissez le code reçu d'un coéquipier.</p>
+        <form class="join__form" (ngSubmit)="join()">
+          <input
+            name="code"
+            [ngModel]="code()"
+            (ngModelChange)="code.set($event)"
+            placeholder="CODE"
+            maxlength="6"
+            autocomplete="off"
+            aria-label="Code de la partie"
+          />
+          <button type="submit" class="btn btn--primary" [disabled]="joining()">Rejoindre</button>
+        </form>
+        @if (joinError(); as message) {
+          <p class="alert alert--error">{{ message }}</p>
+        }
+      </section>
+
+      <section class="card">
+        <h3>Enquêtes bouclées par difficulté</h3>
+        <ul class="difficulty-list">
+          @for (level of difficulties; track level) {
+            <li>
+              <span class="badge" [attr.data-difficulty]="level">{{ level }}</span>
+              <strong>{{ d.stats.solvedByDifficulty[level] }}</strong>
+            </li>
+          }
+        </ul>
+      </section>
+    </aside>
+  </div>
+} @else if (data.error()) {
+  <p class="alert alert--error">Impossible de charger le tableau de bord.</p>
+} @else {
+  <p class="muted">Chargement…</p>
+}

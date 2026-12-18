@@ -3,7 +3,7 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { catchError, of, switchMap } from 'rxjs';
 import { CasesService } from '../../../core/api/cases.service';
-import { CaseFile, Difficulty, DIFFICULTIES } from '../../../core/models';
+import { CaseSummary, Difficulty, DIFFICULTIES } from '../../../core/models';
 
 @Component({
   selector: 'app-case-list',
@@ -23,7 +23,7 @@ export class CaseList {
         this.casesApi.list(difficulty).pipe(
           catchError(() => {
             this.failed.set(true);
-            return of([] as CaseFile[]);
+            return of([] as CaseSummary[]);
           }),
         ),
       ),

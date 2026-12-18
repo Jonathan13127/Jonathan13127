@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom, Observable, tap } from 'rxjs';
-import { AuthResponse, User } from '../models';
+import { AuthResponse, Role, User } from '../models';
 
 const TOKEN_KEY = 'enquetes.token';
 
@@ -16,6 +16,15 @@ export class AuthService {
 
   readonly user = this._user.asReadonly();
   readonly isLoggedIn = computed(() => this._user() !== null);
+  readonly role = computed(() => this._user()?.role ?? null);
+  readonly isAdmin = computed(() => this.role() === 'admin');
+  readonly canEditContent = computed(() => this.role() === 'admin' || this.role() === 'scenariste');
+  readonly hasPremiumAccess = computed(() => !!this.role() && this.role() !== 'user');
+
+  hasRole(...roles: Role[]): boolean {
+    const role = this.role();
+    return role !== null && roles.includes(role);
+  }
 
   get token(): string | null {
     return this._token;
@@ -45,6 +54,11 @@ export class AuthService {
     return this.http
       .post<AuthResponse>('/api/auth/login', data)
       .pipe(tap((res) => this.startSession(res)));
+  }
+
+  /** Recharge le profil (ex. après un changement de rôle). */
+  refreshUser(): Observable<User> {
+    return this.http.get<User>('/api/auth/me').pipe(tap((user) => this._user.set(user)));
   }
 
   logout(): void {

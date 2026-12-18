@@ -3,21 +3,25 @@ import { Component, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { errorMessage } from '../../../core/api/error-message';
-import { GamesService } from '../../../core/api/games.service';
-import { GAME_STATUS_LABELS } from '../../../core/models';
+import { errorMessage } from '../../core/api/error-message';
+import { GamesService } from '../../core/api/games.service';
+import { AuthService } from '../../core/auth/auth.service';
+import { DIFFICULTIES, GAME_STATUS_LABELS, ROLE_LABELS } from '../../core/models';
 
 @Component({
-  selector: 'app-game-list',
+  selector: 'app-dashboard',
   imports: [RouterLink, FormsModule, DatePipe],
-  templateUrl: './game-list.html',
+  templateUrl: './dashboard.html',
 })
-export class GameList {
+export class Dashboard {
   private readonly gamesApi = inject(GamesService);
   private readonly router = inject(Router);
+  protected readonly auth = inject(AuthService);
 
   protected readonly statusLabels = GAME_STATUS_LABELS;
-  protected readonly games = rxResource({ stream: () => this.gamesApi.mine() });
+  protected readonly roleLabels = ROLE_LABELS;
+  protected readonly difficulties = DIFFICULTIES;
+  protected readonly data = rxResource({ stream: () => this.gamesApi.dashboard() });
 
   protected readonly code = signal('');
   protected readonly joining = signal(false);

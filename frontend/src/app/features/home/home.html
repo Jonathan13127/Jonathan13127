@@ -8,7 +8,7 @@
   <div class="actions">
     @if (auth.isLoggedIn()) {
       <a routerLink="/enquetes" class="btn btn--primary">Ouvrir un dossier</a>
-      <a routerLink="/parties" class="btn btn--ghost">Reprendre une partie</a>
+      <a routerLink="/tableau-de-bord" class="btn btn--ghost">Mon tableau de bord</a>
     } @else {
       <a routerLink="/inscription" class="btn btn--primary">Commencer à enquêter</a>
       <a routerLink="/connexion" class="btn btn--ghost">J'ai déjà un compte</a>
@@ -23,7 +23,7 @@
   </article>
   <article class="card">
     <h3>🤝 En coopération</h3>
-    <p>Partagez un code avec vos coéquipiers et menez l'enquête ensemble.</p>
+    <p>Invitez jusqu'à 3 coéquipiers avec un code ou un lien et menez l'enquête ensemble.</p>
   </article>
   <article class="card">
     <h3>📈 Difficulté progressive</h3>

@@ -29,12 +29,18 @@
 @if (cases(); as list) {
   <div class="grid grid--2">
     @for (c of list; track c.id) {
-      <a class="card card--link" [routerLink]="['/enquetes', c.id]">
+      <a class="card card--link" [class.card--locked]="c.locked" [routerLink]="['/enquetes', c.id]">
         <span class="badge" [attr.data-difficulty]="c.difficulty">{{ c.difficulty }}</span>
+        @if (c.isPremium) {
+          <span class="badge badge--premium">{{ c.locked ? '🔒 Premium' : '★ Premium' }}</span>
+        }
         <h3>{{ c.title }}</h3>
         <p>{{ c.summary }}</p>
         <p class="meta">
-          ⏱ ~{{ c.estimatedMinutes }} min · 👥
+          ⏱ ~{{ c.estimatedMinutes }} min · 🗂 {{ c.stepCount }} étape{{
+            c.stepCount > 1 ? 's' : ''
+          }}
+          · 👥
           {{ c.minPlayers === c.maxPlayers ? c.minPlayers : c.minPlayers + '–' + c.maxPlayers }}
           joueur{{ c.maxPlayers > 1 ? 's' : '' }}
         </p>

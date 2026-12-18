@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "enquetes-api",
+      "credentials": [
+        {
+          "accessKey": "enquetes-dev",
+          "secretKey": "enquetes-dev-secret-a-changer"
+        }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

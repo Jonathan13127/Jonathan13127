@@ -1,0 +1,230 @@
+<a routerLink="/studio" class="back">← Studio</a>
+
+@if (detail(); as d) {
+  <header class="page-header">
+    <div>
+      <h1>{{ d.title }}</h1>
+      <p class="muted">
+        <span class="status" [class.status--on]="d.isEnabled">{{
+          d.isEnabled ? 'Activée' : 'Brouillon'
+        }}</span>
+        · {{ d.steps.length }} étape{{ d.steps.length > 1 ? 's' : '' }} ·
+        {{ d.assets.length }} média{{ d.assets.length > 1 ? 's' : '' }}
+      </p>
+    </div>
+    @if (!d.isEnabled) {
+      <button type="button" class="btn btn--ghost btn--danger" (click)="deleteCase()">
+        Supprimer
+      </button>
+    }
+  </header>
+
+  @if (d.isEnabled) {
+    <p class="alert alert--info">
+      Enquête activée : vos modifications sont visibles immédiatement, y compris dans les parties en
+      cours. Évitez de réordonner ou supprimer des étapes déjà jouées.
+    </p>
+  } @else {
+    <p class="alert alert--info">
+      Brouillon : un administrateur doit activer l'enquête pour la publier.
+    </p>
+  }
+
+  @if (error(); as message) {
+    <p class="alert alert--error">{{ message }}</p>
+  }
+  @if (notice(); as message) {
+    <p class="alert alert--success">{{ message }}</p>
+  }
+
+  <form class="card" [formGroup]="caseForm" (ngSubmit)="saveInfo()">
+    <h2>Informations</h2>
+    <app-case-fields [form]="caseForm" />
+    <button type="submit" class="btn btn--primary" [disabled]="saving() || caseForm.pristine">
+      Enregistrer
+    </button>
+  </form>
+
+  <section class="card">
+    <header class="page-header">
+      <h2>Étapes</h2>
+      <button type="button" class="btn btn--ghost" (click)="editStep(null)">
+        + Ajouter une étape
+      </button>
+    </header>
+
+    @for (step of d.steps; track step.id; let first = $first, last = $last) {
+      <article class="step-editor">
+        @if (editingStep() === step.id) {
+          <ng-container [ngTemplateOutlet]="stepFormTpl" />
+        } @else {
+          <div class="step-editor__summary">
+            <div>
+              <h3>{{ step.position + 1 }}. {{ step.title }}</h3>
+              <p class="muted">❓ {{ step.question }}</p>
+              <p class="meta">
+                Réponses acceptées : {{ step.acceptedAnswers.join(' · ') }}
+                @if (step.hint) {
+                  · 💡 indice
+                }
+              </p>
+            </div>
+            <div class="step-editor__actions">
+              <button
+                type="button"
+                class="btn btn--icon"
+                [disabled]="first"
+                (click)="move(step, -1)"
+                aria-label="Monter"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                class="btn btn--icon"
+                [disabled]="last"
+                (click)="move(step, 1)"
+                aria-label="Descendre"
+              >
+                ↓
+              </button>
+              <button type="button" class="btn btn--ghost" (click)="editStep(step)">
+                Modifier
+              </button>
+              <button type="button" class="btn btn--ghost btn--danger" (click)="deleteStep(step)">
+                Supprimer
+              </button>
+            </div>
+          </div>
+        }
+      </article>
+    } @empty {
+      <p class="muted">Aucune étape. Une enquête doit en avoir au moins une pour être activée.</p>
+    }
+
+    @if (editingStep() === 'new') {
+      <article class="step-editor">
+        <ng-container [ngTemplateOutlet]="stepFormTpl" />
+      </article>
+    }
+  </section>
+
+  <section class="card">
+    <h2>Pièces du dossier</h2>
+    <p class="muted">
+      Formats : {{ typeHelp }}. Les fichiers sont envoyés directement au stockage.
+    </p>
+
+    <div class="upload">
+      <label class="field">
+        <span>Rattacher à</span>
+        <select (change)="uploadTarget.set($any($event.target).value)">
+          <option value="">Pièces communes</option>
+          @for (s of d.steps; track s.id) {
+            <option [value]="s.id" [selected]="s.id === uploadTarget()">
+              Étape {{ s.position + 1 }} — {{ s.title }}
+            </option>
+          }
+        </select>
+      </label>
+      <label class="field">
+        <span>Titre (optionnel)</span>
+        <input
+          [value]="uploadTitle()"
+          (input)="uploadTitle.set($any($event.target).value)"
+          maxlength="120"
+        />
+      </label>
+      <label class="field">
+        <span>Fichier</span>
+        <input
+          #file
+          type="file"
+          [accept]="acceptedTypes"
+          [disabled]="uploadProgress() !== null"
+          (change)="upload(file)"
+        />
+      </label>
+    </div>
+    @if (uploadProgress(); as p) {
+      <div class="progress">
+        <div class="progress__bar" [style.width.%]="p * 100"></div>
+        <span>Envoi… {{ (p * 100).toFixed(0) }} %</span>
+      </div>
+    } @else if (uploadProgress() === 0) {
+      <div class="progress"><span>Préparation de l'envoi…</span></div>
+    }
+
+    @for (group of assetGroups(); track group.id) {
+      @if (group.assets.length) {
+        <h3>{{ group.label }}</h3>
+        <div class="media-grid">
+          @for (a of group.assets; track a.id) {
+            <div class="asset-card">
+              @if (a.status === 'ready') {
+                <app-asset-viewer [asset]="a" />
+              } @else {
+                <p class="muted">⏳ {{ a.title }} — envoi non terminé</p>
+              }
+              <div class="asset-card__actions">
+                <select (change)="moveAsset(a, $any($event.target).value)" aria-label="Déplacer">
+                  <option value="" [selected]="!a.stepId">Communes</option>
+                  @for (s of d.steps; track s.id) {
+                    <option [value]="s.id" [selected]="s.id === a.stepId">
+                      Étape {{ s.position + 1 }}
+                    </option>
+                  }
+                </select>
+                <button
+                  type="button"
+                  class="btn btn--icon btn--danger"
+                  (click)="deleteAsset(a)"
+                  aria-label="Supprimer"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      }
+    }
+  </section>
+
+  <ng-template #stepFormTpl>
+    <form [formGroup]="stepForm" (ngSubmit)="saveStep()" class="form-grid">
+      <label class="field field--wide">
+        <span>Titre de l'étape</span>
+        <input formControlName="title" />
+      </label>
+      <label class="field field--wide">
+        <span>Briefing (texte lu par les joueurs à l'ouverture)</span>
+        <textarea formControlName="briefing" rows="4"></textarea>
+      </label>
+      <label class="field field--wide">
+        <span>Question à résoudre</span>
+        <input formControlName="question" />
+      </label>
+      <label class="field">
+        <span>Réponses acceptées (une par ligne ; casse et accents ignorés)</span>
+        <textarea formControlName="answers" rows="3"></textarea>
+      </label>
+      <label class="field">
+        <span>Indice (optionnel)</span>
+        <textarea formControlName="hint" rows="3"></textarea>
+      </label>
+      <div class="actions field--wide">
+        <button type="submit" class="btn btn--primary" [disabled]="saving()">
+          Enregistrer l'étape
+        </button>
+        <button type="button" class="btn btn--ghost" (click)="editingStep.set(null)">
+          Annuler
+        </button>
+      </div>
+    </form>
+  </ng-template>
+} @else if (error(); as message) {
+  <p class="alert alert--error">{{ message }}</p>
+} @else {
+  <p class="muted">Chargement…</p>
+}

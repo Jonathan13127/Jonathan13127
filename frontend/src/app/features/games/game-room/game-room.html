@@ -1,46 +1,163 @@
-<a routerLink="/parties" class="back">← Mes parties</a>
+<a routerLink="/tableau-de-bord" class="back">← Tableau de bord</a>
 
-@if (game.hasValue()) {
-  @let g = game.value();
-  <article class="card dossier">
-    <span class="badge" [attr.data-difficulty]="g.caseFile.difficulty">{{
-      g.caseFile.difficulty
-    }}</span>
-    <h1>{{ g.caseFile.title }}</h1>
-    <p class="meta">
-      {{ g.mode === 'solo' ? '🕵️ Partie solo' : '🤝 Partie en coopération' }} ·
-      {{ statusLabels[g.status] }}
-    </p>
-
-    @if (g.joinCode) {
-      <p>
-        Code à partager avec vos coéquipiers :
-        <strong class="code">{{ g.joinCode }}</strong>
+@if (game(); as g) {
+  <header class="card room-header">
+    <div>
+      <span class="badge" [attr.data-difficulty]="g.caseFile.difficulty">{{
+        g.caseFile.difficulty
+      }}</span>
+      <h1>{{ g.caseFile.title }}</h1>
+      <p class="meta">
+        {{ g.mode === 'solo' ? '🕵️ Partie solo' : '🤝 Coopération' }} · {{ statusLabels[g.status] }}
+        @if (g.hintsUsed) {
+          · 💡 {{ g.hintsUsed }} indice{{ g.hintsUsed > 1 ? 's' : '' }}
+        }
       </p>
+      <p class="players-inline">
+        @for (p of g.players; track p.id) {
+          <span class="player-chip"
+            >{{ p.displayName }}
+            @if (p.id === g.host.id) {
+              ★
+            }
+          </span>
+        }
+        <span class="muted">{{ g.players.length }}/{{ g.maxPlayers }}</span>
+      </p>
+    </div>
+    <div class="progress progress--lg">
+      <div class="progress__bar" [style.width.%]="g.progress.percent"></div>
+      <span>Étape {{ g.progress.current }}/{{ g.progress.total }}</span>
+    </div>
+  </header>
+
+  @if (actionError(); as message) {
+    <p class="alert alert--error">{{ message }}</p>
+  }
+
+  @switch (g.status) {
+    @case ('lobby') {
+      <section class="card">
+        <h2>Salle d'attente</h2>
+        <p>
+          Partagez ce code ou ce lien (jusqu'à {{ g.maxPlayers }} enquêteurs) :
+          <strong class="code">{{ g.joinCode }}</strong>
+        </p>
+        <div class="invite">
+          <input [value]="inviteLink()" readonly aria-label="Lien d'invitation" />
+          <button type="button" class="btn btn--ghost" (click)="copyInvite()">
+            {{ copied() ? 'Copié ✓' : 'Copier le lien' }}
+          </button>
+        </div>
+        @if (g.isHost) {
+          <div class="actions">
+            <button type="button" class="btn btn--primary" [disabled]="busy()" (click)="start()">
+              Lancer l'enquête
+            </button>
+            <button type="button" class="btn btn--ghost" (click)="abandon()">
+              Annuler la partie
+            </button>
+          </div>
+          @if (g.players.length < g.caseFile.minPlayers) {
+            <p class="muted">Il faut au moins {{ g.caseFile.minPlayers }} enquêteurs.</p>
+          }
+        } @else {
+          <p class="muted">En attente du lancement par {{ g.host.displayName }}…</p>
+        }
+      </section>
+    }
+    @case ('resolue') {
+      <section class="card banner banner--success">
+        <h2>🎉 Affaire résolue !</h2>
+        <p>
+          Bouclée le {{ g.completedAt | date: 'dd/MM/yyyy à HH:mm' }}. Le dossier complet reste
+          consultable ci-dessous.
+        </p>
+      </section>
+    }
+    @case ('abandonnee') {
+      <section class="card banner">
+        <h2>Partie abandonnée</h2>
+      </section>
+    }
+  }
+
+  @if (dossier(); as d) {
+    @if (commonAssets().length) {
+      <section class="card">
+        <h3>🗂 Pièces du dossier</h3>
+        <div class="media-grid">
+          @for (a of commonAssets(); track a.id) {
+            <app-asset-viewer [asset]="a" />
+          }
+        </div>
+      </section>
     }
 
-    <h3>Enquêteurs ({{ g.players.length }}/{{ g.caseFile.maxPlayers }})</h3>
-    <ul class="players">
-      @for (p of g.players; track p.id) {
-        <li>
-          {{ p.displayName }}
-          @if (p.id === g.host.id) {
-            <span class="muted">(hôte)</span>
+    @for (step of d.steps; track step.id) {
+      <section class="card step" [class.step--solved]="step.solved">
+        <header class="step__header">
+          <h3>Étape {{ step.position + 1 }} — {{ step.title }}</h3>
+          @if (step.solved) {
+            <span class="muted">✅ résolue par {{ step.solvedBy?.displayName ?? '—' }}</span>
           }
-        </li>
-      }
-    </ul>
-  </article>
+        </header>
+        @if (step.briefing) {
+          <p class="briefing">{{ step.briefing }}</p>
+        }
 
-  <section class="card placeholder">
-    <h3>🗂 Tableau d'enquête</h3>
-    <p class="muted">
-      Ici viendront les pièces du dossier, les interrogatoires, le tableau des indices et
-      l'accusation finale.
-    </p>
-  </section>
-} @else if (game.error()) {
-  <p class="alert alert--error">Partie introuvable ou accès refusé.</p>
+        @let stepAssets = assetsOf(step.id);
+        @if (stepAssets.length) {
+          <div class="media-grid">
+            @for (a of stepAssets; track a.id) {
+              <app-asset-viewer [asset]="a" />
+            }
+          </div>
+        }
+
+        <p class="question">❓ {{ step.question }}</p>
+
+        @if (hints()[step.position]; as hint) {
+          <p class="alert alert--info">💡 {{ hint }}</p>
+        }
+
+        @if (currentStep()?.id === step.id) {
+          <form class="answer" (ngSubmit)="submitAnswer(step)">
+            <input
+              name="answer"
+              [ngModel]="answer()"
+              (ngModelChange)="answer.set($event)"
+              placeholder="Votre réponse"
+              autocomplete="off"
+              maxlength="200"
+              aria-label="Votre réponse"
+            />
+            <button type="submit" class="btn btn--primary" [disabled]="busy() || !answer().trim()">
+              Proposer
+            </button>
+            @if (step.hasHint && !hints()[step.position]) {
+              <button type="button" class="btn btn--ghost" (click)="showHint(step.position)">
+                Indice
+              </button>
+            }
+          </form>
+          @if (feedback(); as f) {
+            <p class="alert" [class.alert--success]="f.ok" [class.alert--error]="!f.ok">
+              {{ f.text }}
+            </p>
+          }
+        }
+      </section>
+    }
+
+    @if (g.status === 'en_cours' && g.isHost) {
+      <button type="button" class="btn btn--ghost btn--danger" (click)="abandon()">
+        Abandonner la partie
+      </button>
+    }
+  }
+} @else if (loadError(); as message) {
+  <p class="alert alert--error">{{ message }}</p>
 } @else {
   <p class="muted">Chargement de la partie…</p>
 }

@@ -1,9 +1,11 @@
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
+import type { Role } from '../users/role.js';
 
 export interface AuthUser {
   id: string;
   email: string;
+  role: Role;
 }
 
 export interface JwtPayload {

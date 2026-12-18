@@ -4,39 +4,88 @@ import {
   Get,
   HttpCode,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Post,
 } from '@nestjs/common';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator.js';
+import { AnswerDto } from './dto/answer.dto.js';
 import { CreateGameDto } from './dto/create-game.dto.js';
 import { JoinGameDto } from './dto/join-game.dto.js';
 import { GamesService } from './games.service.js';
 
-@Controller('games')
+@Controller()
 export class GamesController {
   constructor(private readonly games: GamesService) {}
 
-  @Post()
-  create(@CurrentUser() user: AuthUser, @Body() dto: CreateGameDto) {
-    return this.games.create(user.id, dto);
+  @Get('me/dashboard')
+  dashboard(@CurrentUser() user: AuthUser) {
+    return this.games.dashboard(user.id);
   }
 
-  @Get()
+  @Post('games')
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateGameDto) {
+    return this.games.create(user, dto);
+  }
+
+  @Get('games')
   findMine(@CurrentUser() user: AuthUser) {
     return this.games.findAllForUser(user.id);
   }
 
-  @Post('join')
+  @Post('games/join')
   @HttpCode(200)
   join(@CurrentUser() user: AuthUser, @Body() dto: JoinGameDto) {
     return this.games.join(dto.code, user.id);
   }
 
-  @Get(':id')
+  @Get('games/:id')
   findOne(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.games.findOneForUser(id, user.id);
+  }
+
+  @Post('games/:id/start')
+  @HttpCode(200)
+  start(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.games.start(id, user.id);
+  }
+
+  @Post('games/:id/abandon')
+  @HttpCode(200)
+  abandon(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.games.abandon(id, user.id);
+  }
+
+  @Get('games/:id/dossier')
+  dossier(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.games.dossier(id, user.id);
+  }
+
+  @Get('games/:id/steps/:position/hint')
+  hint(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('position', ParseIntPipe) position: number,
+  ) {
+    return this.games.hint(id, user.id, position);
+  }
+
+  @Post('games/:id/answer')
+  @HttpCode(200)
+  answer(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AnswerDto,
+  ) {
+    return this.games.answer(id, user.id, dto);
   }
 }

@@ -46,7 +46,7 @@ export class Register {
     this.loading.set(true);
     this.error.set(null);
     this.auth.register({ displayName, email, password }).subscribe({
-      next: () => void this.router.navigateByUrl('/enquetes'),
+      next: () => void this.router.navigateByUrl('/tableau-de-bord'),
       error: (err: unknown) => {
         this.error.set(errorMessage(err));
         this.loading.set(false);

@@ -1,44 +1,93 @@
 # Enquêtes — jeu d'enquêtes criminelles
 
 Jeu web où l'on résout des enquêtes criminelles de difficulté variable (facile → expert),
-en solo ou en coopération.
+en solo ou en coopération (4 joueurs maximum). Chaque enquête est découpée en étapes
+définies par un scénariste ; on débloque l'étape suivante en répondant juste.
 
 ## Structure
 
 ```
-backend/   API NestJS (TypeORM + SQLite, authentification JWT)
-frontend/  Application Angular (composants standalone, signaux)
+backend/          API NestJS (TypeORM + SQLite, JWT, stockage objet S3)
+frontend/         Application Angular (composants standalone, signaux)
+docker-compose.yml  Stockage S3 local (SeaweedFS)
+infra/            Configuration du stockage local
 ```
 
-### Backend (`backend/src`)
+## Rôles
 
-| Module   | Rôle |
-|----------|------|
-| `auth`   | Inscription / connexion par e-mail + mot de passe (hash scrypt), JWT, garde globale |
-| `users`  | Entité et accès aux utilisateurs |
-| `cases`  | Enquêtes (scénarios) et leur difficulté ; jeu de démonstration inséré au démarrage |
-| `games`  | Parties solo / coop, code d'invitation à 6 caractères |
+| Rôle | Droits |
+|------|--------|
+| `user` | Lance des parties (solo ou coop) et invite par code ou lien |
+| `premium` | Comme `user`, plus les enquêtes premium |
+| `scenariste` | Crée et modifie les enquêtes, leurs étapes et leurs médias (studio) |
+| `admin` | Attribue les rôles, active ou désactive les enquêtes ; accès au studio |
 
-Routes (préfixe `/api`) — toutes protégées par JWT sauf `register` et `login` :
+Le premier admin se déclare avec `ADMIN_EMAILS` (promu à l'inscription ou au démarrage).
+En coop, seul l'hôte doit avoir accès à une enquête premium ; ses invités la jouent avec lui.
 
-- `POST /auth/register` · `POST /auth/login` · `GET /auth/me`
-- `GET /cases?difficulty=` · `GET /cases/:id`
-- `POST /games` · `GET /games` · `GET /games/:id` · `POST /games/join`
+## Stockage des médias (PNG, MP4, texte)
 
-### Frontend (`frontend/src/app`)
+Les fichiers sont dans un **stockage objet compatible S3** ; la base ne garde que leurs
+métadonnées. Une enquête = un « dossier » : préfixe `cases/<id-enquête>/` dans le bucket.
 
-- `core/` : services API, modèles, `AuthService`, intercepteur JWT, gardes de routes
-- `layout/` : en-tête / navigation
-- `features/` : pages accueil, connexion, inscription, enquêtes, parties
+- **Envoi** : l'API signe une URL `PUT` à durée limitée, le navigateur envoie directement au
+  stockage, puis l'API vérifie le fichier (type, taille) avant de le rendre disponible.
+- **Lecture** : URL `GET` signées (1 h), délivrées uniquement pour les étapes débloquées.
+  Le bucket reste privé.
+- **Formats** : PNG/JPEG/WebP (20 Mo), MP4/WebM (1 Go), TXT/Markdown (2 Mo).
+
+Le code ne dépend que de l'API S3 (`@aws-sdk/client-s3`) : on change de fournisseur par
+la configuration. En local : SeaweedFS via `docker compose`. En production : un service
+managé, par exemple Cloudflare R2 (pas de frais de sortie, intéressant pour la vidéo),
+Scaleway ou OVH (hébergement en France), ou AWS S3.
+MinIO n'est plus recommandé : le projet communautaire est archivé depuis février 2026 et
+ne publie plus d'images.
+
+## Backend (`backend/src`)
+
+| Module | Rôle |
+|--------|------|
+| `auth` | Inscription / connexion e-mail + mot de passe (scrypt), JWT, garde globale + `@Roles()` |
+| `users` | Utilisateurs et rôles |
+| `storage` | Client S3 : URL présignées, création du bucket et de sa règle CORS |
+| `cases` | Catalogue des enquêtes, étapes, médias ; enquêtes de démonstration |
+| `games` | Parties solo/coop, progression par étape, indices, tableau de bord |
+| `studio` | Édition du contenu (scénaristes, admins) |
+| `admin` | Rôles et activation des enquêtes |
+
+Routes (préfixe `/api`, JWT requis sauf inscription et connexion) :
+
+- **Auth** : `POST /auth/register` · `POST /auth/login` · `GET /auth/me`
+- **Catalogue** : `GET /cases?difficulty=` · `GET /cases/:id`
+- **Parties** : `POST /games` · `GET /games` · `GET /games/:id` · `POST /games/join` ·
+  `POST /games/:id/start` · `POST /games/:id/abandon` · `GET /games/:id/dossier` ·
+  `GET /games/:id/steps/:position/hint` · `POST /games/:id/answer` · `GET /me/dashboard`
+- **Studio** : `GET|POST /studio/cases` · `GET|PATCH|DELETE /studio/cases/:id` ·
+  `POST /studio/cases/:id/steps` · `PUT /studio/cases/:id/steps/order` ·
+  `PATCH|DELETE /studio/steps/:id` · `POST /studio/cases/:id/assets` ·
+  `POST /studio/assets/:id/confirm` · `PATCH|DELETE /studio/assets/:id`
+- **Admin** : `GET /admin/users?search=` · `PATCH /admin/users/:id/role` · `PATCH /admin/cases/:id`
+
+## Frontend (`frontend/src/app`)
+
+- `core/` : services API, modèles, `AuthService`, intercepteur JWT, gardes (connexion, rôles)
+- `shared/` : visionneuse de médias (image, vidéo, texte)
+- `features/` : accueil, connexion, inscription, tableau de bord, enquêtes, salle de partie,
+  invitation (`/rejoindre/:code`), studio, administration
+
+En coop, la salle de partie se rafraîchit toutes les 4 s (pas encore de temps réel).
 
 ## Démarrer en local
 
-Prérequis : Node.js 22+.
+Prérequis : Node.js 22+, Docker.
 
 ```bash
+# Stockage S3 (http://localhost:8333)
+docker compose up -d
+
 # API (http://localhost:3000)
 cd backend
-cp .env.example .env   # puis renseigner JWT_SECRET
+cp .env.example .env   # renseigner JWT_SECRET et ADMIN_EMAILS
 npm install
 npm run start:dev
 
@@ -47,6 +96,9 @@ cd frontend
 npm install
 npm start
 ```
+
+Base de données existante d'une version précédente : supprimer `backend/data/` pour repartir
+d'un schéma propre.
 
 ## Tests
 

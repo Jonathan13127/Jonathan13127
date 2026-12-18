@@ -44,5 +44,5 @@ export class Login {
 
 /** N'accepte que des chemins internes, pour éviter les redirections ouvertes. */
 function safeRedirect(url: string | undefined): string {
-  return url && url.startsWith('/') && !url.startsWith('//') ? url : '/enquetes';
+  return url && url.startsWith('/') && !url.startsWith('//') ? url : '/tableau-de-bord';
 }

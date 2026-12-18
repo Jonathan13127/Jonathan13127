@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard } from './core/auth/auth.guards';
+import { authGuard, guestGuard, roleGuard } from './core/auth/auth.guards';
 
 export const routes: Routes = [
   {
@@ -20,29 +20,60 @@ export const routes: Routes = [
     loadComponent: () => import('./features/auth/register/register').then((m) => m.Register),
   },
   {
-    path: 'enquetes',
-    title: 'Enquêtes disponibles',
+    path: '',
     canActivate: [authGuard],
-    loadComponent: () => import('./features/cases/case-list/case-list').then((m) => m.CaseList),
-  },
-  {
-    path: 'enquetes/:id',
-    title: 'Dossier — Enquêtes',
-    canActivate: [authGuard],
-    loadComponent: () =>
-      import('./features/cases/case-detail/case-detail').then((m) => m.CaseDetail),
-  },
-  {
-    path: 'parties',
-    title: 'Mes parties — Enquêtes',
-    canActivate: [authGuard],
-    loadComponent: () => import('./features/games/game-list/game-list').then((m) => m.GameList),
-  },
-  {
-    path: 'parties/:id',
-    title: 'Partie — Enquêtes',
-    canActivate: [authGuard],
-    loadComponent: () => import('./features/games/game-room/game-room').then((m) => m.GameRoom),
+    children: [
+      {
+        path: 'tableau-de-bord',
+        title: 'Tableau de bord — Enquêtes',
+        loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard),
+      },
+      {
+        path: 'enquetes',
+        title: 'Enquêtes disponibles',
+        loadComponent: () => import('./features/cases/case-list/case-list').then((m) => m.CaseList),
+      },
+      {
+        path: 'enquetes/:id',
+        title: 'Dossier — Enquêtes',
+        loadComponent: () =>
+          import('./features/cases/case-detail/case-detail').then((m) => m.CaseDetail),
+      },
+      { path: 'parties', redirectTo: 'tableau-de-bord' },
+      {
+        path: 'parties/:id',
+        title: 'Partie — Enquêtes',
+        loadComponent: () => import('./features/games/game-room/game-room').then((m) => m.GameRoom),
+      },
+      {
+        path: 'rejoindre/:code',
+        title: 'Rejoindre une partie — Enquêtes',
+        loadComponent: () => import('./features/games/join/join').then((m) => m.Join),
+      },
+      {
+        path: 'studio',
+        title: 'Studio — Enquêtes',
+        canActivate: [roleGuard('scenariste', 'admin')],
+        children: [
+          {
+            path: '',
+            loadComponent: () =>
+              import('./features/studio/studio-list/studio-list').then((m) => m.StudioList),
+          },
+          {
+            path: ':id',
+            loadComponent: () =>
+              import('./features/studio/case-editor/case-editor').then((m) => m.CaseEditor),
+          },
+        ],
+      },
+      {
+        path: 'admin',
+        title: 'Administration — Enquêtes',
+        canActivate: [roleGuard('admin')],
+        loadComponent: () => import('./features/admin/admin').then((m) => m.Admin),
+      },
+    ],
   },
   { path: '**', redirectTo: '' },
 ];

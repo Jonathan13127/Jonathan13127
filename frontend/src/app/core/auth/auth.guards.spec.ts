@@ -7,7 +7,7 @@ import {
   RouterStateSnapshot,
   UrlTree,
 } from '@angular/router';
-import { authGuard } from './auth.guards';
+import { authGuard, roleGuard } from './auth.guards';
 import { AuthService } from './auth.service';
 
 describe('authGuard', () => {
@@ -36,9 +36,46 @@ describe('authGuard', () => {
       .expectOne('/api/auth/login')
       .flush({
         accessToken: 'jwt',
-        user: { id: '1', email: 'a@b.c', displayName: 'A', createdAt: '' },
+        user: { id: '1', email: 'a@b.c', displayName: 'A', role: 'user', createdAt: '' },
       });
     expect(run('/parties')).toBe(true);
     expect(localStorage.getItem('enquetes.token')).toBe('jwt');
+  });
+});
+
+describe('roleGuard', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+  });
+
+  const loginAs = (role: string) => {
+    TestBed.inject(AuthService).login({ email: 'a@b.c', password: 'x' }).subscribe();
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/auth/login')
+      .flush({
+        accessToken: 'jwt',
+        user: { id: '1', email: 'a@b.c', displayName: 'A', role, createdAt: '' },
+      });
+  };
+
+  const run = () =>
+    TestBed.runInInjectionContext(() =>
+      roleGuard('scenariste', 'admin')(
+        {} as ActivatedRouteSnapshot,
+        { url: '/studio' } as RouterStateSnapshot,
+      ),
+    );
+
+  it('laisse passer les rôles autorisés', () => {
+    loginAs('scenariste');
+    expect(run()).toBe(true);
+  });
+
+  it('renvoie les autres vers le tableau de bord', () => {
+    loginAs('premium');
+    expect((run() as UrlTree).toString()).toBe('/tableau-de-bord');
   });
 });

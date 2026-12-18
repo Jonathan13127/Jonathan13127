@@ -1,0 +1,68 @@
+<header class="page-header">
+  <div>
+    <h1>Studio</h1>
+    <p class="muted">
+      Créez les enquêtes, découpez-les en étapes et ajoutez les pièces du dossier.
+    </p>
+  </div>
+  <button type="button" class="btn btn--primary" (click)="showForm.set(!showForm())">
+    {{ showForm() ? 'Fermer' : '+ Nouvelle enquête' }}
+  </button>
+</header>
+
+@if (showForm()) {
+  <form class="card" [formGroup]="form" (ngSubmit)="create()">
+    <h2>Nouvelle enquête</h2>
+    <app-case-fields [form]="form" />
+    @if (error(); as message) {
+      <p class="alert alert--error">{{ message }}</p>
+    }
+    <button type="submit" class="btn btn--primary" [disabled]="saving()">Créer le brouillon</button>
+  </form>
+}
+
+@if (cases.hasValue()) {
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Enquête</th>
+          <th>Difficulté</th>
+          <th>Étapes</th>
+          <th>Médias</th>
+          <th>Statut</th>
+          <th>Modifiée</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (c of cases.value(); track c.id) {
+          <tr>
+            <td>
+              <a [routerLink]="['/studio', c.id]">{{ c.title }}</a>
+              @if (c.isPremium) {
+                <span class="badge badge--premium">★</span>
+              }
+            </td>
+            <td>
+              <span class="badge" [attr.data-difficulty]="c.difficulty">{{ c.difficulty }}</span>
+            </td>
+            <td>{{ c.stepCount }}</td>
+            <td>{{ c.assetCount }}</td>
+            <td>
+              <span class="status" [class.status--on]="c.isEnabled">
+                {{ c.isEnabled ? 'Activée' : 'Brouillon' }}
+              </span>
+            </td>
+            <td class="muted">{{ c.updatedAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="6" class="muted">Aucune enquête.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+} @else if (cases.error()) {
+  <p class="alert alert--error">Impossible de charger les enquêtes.</p>
+}

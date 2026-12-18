@@ -4,9 +4,20 @@
 
     <nav class="nav">
       @if (auth.user(); as user) {
+        <a routerLink="/tableau-de-bord" routerLinkActive="active">Tableau de bord</a>
         <a routerLink="/enquetes" routerLinkActive="active">Enquêtes</a>
-        <a routerLink="/parties" routerLinkActive="active">Mes parties</a>
-        <span class="nav__user">{{ user.displayName }}</span>
+        @if (auth.canEditContent()) {
+          <a routerLink="/studio" routerLinkActive="active">Studio</a>
+        }
+        @if (auth.isAdmin()) {
+          <a routerLink="/admin" routerLinkActive="active">Admin</a>
+        }
+        <span class="nav__user">
+          {{ user.displayName }}
+          @if (user.role !== 'user') {
+            <span class="role-tag" [attr.data-role]="user.role">{{ roleLabels[user.role] }}</span>
+          }
+        </span>
         <button type="button" class="btn btn--ghost" (click)="auth.logout()">Déconnexion</button>
       } @else {
         <a routerLink="/connexion" routerLinkActive="active">Connexion</a>

@@ -1,0 +1,113 @@
+<header class="page-header">
+  <h1>Administration</h1>
+  <div class="chips" role="tablist">
+    <button
+      type="button"
+      role="tab"
+      class="chip"
+      [class.chip--active]="tab() === 'users'"
+      (click)="showTab('users')"
+    >
+      Utilisateurs
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="chip"
+      [class.chip--active]="tab() === 'cases'"
+      (click)="showTab('cases')"
+    >
+      Contenus
+    </button>
+  </div>
+</header>
+
+@if (error(); as message) {
+  <p class="alert alert--error">{{ message }}</p>
+}
+
+@if (tab() === 'users') {
+  <input
+    class="search"
+    type="search"
+    placeholder="Rechercher par e-mail ou pseudo"
+    [value]="search()"
+    (input)="search.set($any($event.target).value)"
+  />
+  @if (users.value(); as list) {
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Pseudo</th>
+            <th>E-mail</th>
+            <th>Rôle</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (u of list; track u.id) {
+            <tr>
+              <td>{{ u.displayName }}</td>
+              <td class="muted">{{ u.email }}</td>
+              <td>
+                <select
+                  [disabled]="u.id === auth.user()?.id"
+                  (change)="setRole(u, $any($event.target).value)"
+                  [attr.aria-label]="'Rôle de ' + u.displayName"
+                >
+                  @for (r of roles; track r) {
+                    <option [value]="r" [selected]="r === u.role">{{ roleLabels[r] }}</option>
+                  }
+                </select>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="3" class="muted">Aucun utilisateur.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+} @else {
+  @if (cases.hasValue()) {
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Enquête</th>
+            <th>Accès</th>
+            <th>Étapes</th>
+            <th>Médias</th>
+            <th>Publication</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of cases.value(); track c.id) {
+            <tr>
+              <td>
+                <a [routerLink]="['/studio', c.id]">{{ c.title }}</a>
+              </td>
+              <td>{{ c.isPremium ? '★ Premium' : 'Tous' }}</td>
+              <td>{{ c.stepCount }}</td>
+              <td>{{ c.assetCount }}</td>
+              <td>
+                <button
+                  type="button"
+                  class="toggle"
+                  role="switch"
+                  [attr.aria-checked]="c.isEnabled"
+                  [class.toggle--on]="c.isEnabled"
+                  (click)="toggleCase(c)"
+                >
+                  {{ c.isEnabled ? 'Activée' : 'Désactivée' }}
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+}
