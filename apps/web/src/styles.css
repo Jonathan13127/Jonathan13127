@@ -1,0 +1,115 @@
+@import '@fontsource/barlow-condensed/500.css';
+@import '@fontsource/barlow-condensed/600.css';
+@import '@fontsource/barlow-condensed/700.css';
+@import '@fontsource/barlow-condensed/700-italic.css';
+@import 'tailwindcss';
+
+/* Colours sampled from the GTA VI day map (see src/app/map/map-palette.ts). */
+@theme {
+  --color-ink: #232830;
+  --color-land: #80a392;
+  --color-waypoint: #ec4899;
+  --font-display: 'Barlow Condensed', ui-sans-serif, system-ui, sans-serif;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--color-ink);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+@utility panel {
+  @apply border border-white/10 bg-ink/95 shadow-[0_6px_20px_rgb(0_0_0/0.35)] backdrop-blur-sm;
+}
+@utility map-btn {
+  @apply panel grid size-10 cursor-pointer place-items-center font-display text-2xl sm:size-11 font-semibold text-white transition hover:bg-white/15 active:bg-waypoint;
+}
+@utility icon-btn {
+  @apply grid size-9 shrink-0 cursor-pointer place-items-center text-white/70 transition hover:bg-white/10 hover:text-white;
+}
+@utility label {
+  @apply font-display text-[11px] font-semibold uppercase tracking-[0.2em] text-white/50;
+}
+@utility stat {
+  @apply font-display text-2xl font-bold tracking-wide text-white;
+}
+@utility text-outline {
+  text-shadow:
+    0 0 2px var(--color-ink),
+    0 0 4px var(--color-ink);
+}
+
+/* Map blips (DOM markers created by MapLibre, outside Angular templates). */
+.blip {
+  border-radius: 9999px;
+  box-sizing: border-box;
+}
+/* The waypoint stays above the favorite blip it may sit on. */
+.maplibregl-marker.blip-start {
+  z-index: 2;
+}
+.maplibregl-marker.blip-waypoint {
+  z-index: 3;
+}
+.blip-start {
+  width: 18px;
+  height: 18px;
+  background: #fff;
+  border: 4px solid var(--color-ink);
+  box-shadow: 0 0 0 2px #fff;
+}
+.blip-waypoint {
+  width: 22px;
+  height: 22px;
+  background: var(--color-waypoint);
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.4);
+}
+.blip-waypoint::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  border: 3px solid var(--color-waypoint);
+  animation: blip-pulse 1.6s ease-out infinite;
+}
+.blip-favorite {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: #fff;
+  background: var(--color-ink);
+  border: 2px solid rgb(255 255 255 / 0.85);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
+  cursor: pointer;
+}
+.blip-favorite svg {
+  width: 15px;
+  height: 15px;
+}
+@keyframes blip-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+/* Attribution in the same dark panel style. */
+.maplibregl-ctrl-attrib.maplibregl-compact {
+  background: rgb(35 40 48 / 0.9);
+  color: rgb(255 255 255 / 0.75);
+}
+.maplibregl-ctrl-attrib a {
+  color: #fff;
+}
+.maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+}

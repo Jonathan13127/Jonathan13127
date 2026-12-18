@@ -1,0 +1,14 @@
+{
+  "name": "waypoint-map",
+  "private": true,
+  "description": "PoC: Google Maps-like web app styled after the GTA VI day map (NestJS + Angular)",
+  "scripts": {
+    "install:all": "npm install --prefix apps/api && npm install --prefix apps/web",
+    "dev": "concurrently -k -n api,web -c magenta,cyan \"npm run start:dev --prefix apps/api\" \"npm start --prefix apps/web\"",
+    "build": "npm run build --prefix apps/api && npm run build --prefix apps/web",
+    "test": "npm test --prefix apps/api && npm run test:e2e --prefix apps/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0"
+  }
+}

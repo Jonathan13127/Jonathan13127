@@ -1,0 +1,52 @@
+<main class="relative h-dvh w-full overflow-hidden bg-land">
+  <app-map-view
+    [start]="start()"
+    [destination]="destination()"
+    [route]="route()"
+    [favorites]="favorites()"
+    (pick)="onPick($event)"
+    (pickStart)="onPickStart($event)"
+    (favoriteSelected)="onFavorite($event)"
+    (locate)="locate()"
+  />
+
+  <section class="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-2 p-4 sm:w-[380px]">
+    <div class="flex items-baseline gap-2 px-1">
+      <h1 class="font-display text-2xl font-bold uppercase italic tracking-wider text-white text-outline">Waypoint</h1>
+      <span class="font-display text-xs font-semibold uppercase tracking-[0.3em] text-white/80 text-outline">Maps</span>
+    </div>
+    <app-search-box class="pointer-events-auto block" [near]="start()" (selected)="onPlace($event)" />
+    <app-favorites-panel
+      class="pointer-events-auto block"
+      [favorites]="favorites()"
+      (select)="onFavorite($event)"
+      (remove)="removeFavorite($event)"
+    />
+  </section>
+
+  @if (destination(); as dest) {
+    <section class="absolute inset-x-0 bottom-0 z-20 p-4 pb-12 sm:bottom-6 sm:pb-0 sm:left-4 sm:right-auto sm:w-[380px] sm:p-0">
+      <app-route-card
+        [destination]="dest"
+        [route]="route()"
+        [loading]="routeRes.isLoading()"
+        [error]="routeError()"
+        [hasStart]="!!start()"
+        [startLabel]="startLabel()"
+        [saved]="isSaved()"
+        (clear)="destination.set(null)"
+        (save)="saveDestination()"
+      />
+    </section>
+  } @else {
+    <p class="panel pointer-events-none absolute bottom-6 left-1/2 z-10 hidden -translate-x-1/2 px-4 py-2 font-display text-xs font-semibold uppercase tracking-[0.25em] text-white/80 sm:block">
+      Clic : waypoint <span class="mx-2 text-waypoint">◆</span> Clic droit : départ
+    </p>
+  }
+
+  @if (notice(); as msg) {
+    <div role="status" class="panel absolute left-1/2 top-4 z-30 -translate-x-1/2 border-l-4 border-l-waypoint px-4 py-2 text-sm text-white">
+      {{ msg }}
+    </div>
+  }
+</main>
