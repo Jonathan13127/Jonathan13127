@@ -49,8 +49,8 @@
             <td>{{ c.stepCount }}</td>
             <td>{{ c.assetCount }}</td>
             <td>
-              <span class="status" [class.status--on]="c.isEnabled">
-                {{ c.isEnabled ? 'Activée' : 'Brouillon' }}
+              <span class="status" [class.status--on]="c.status === 'active'">
+                {{ c.statusLabel }}
               </span>
             </td>
             <td class="muted">{{ c.updatedAt | date: 'dd/MM/yyyy HH:mm' }}</td>

@@ -15,13 +15,4 @@ export class AdminService {
   setRole(userId: string, role: Role): Observable<User> {
     return this.http.patch<User>(`/api/admin/users/${userId}/role`, { role });
   }
-
-  setCaseEnabled(
-    caseId: string,
-    isEnabled: boolean,
-  ): Observable<{ id: string; isEnabled: boolean }> {
-    return this.http.patch<{ id: string; isEnabled: boolean }>(`/api/admin/cases/${caseId}`, {
-      isEnabled,
-    });
-  }
 }

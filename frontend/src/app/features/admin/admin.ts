@@ -47,11 +47,14 @@ export class Admin {
     });
   }
 
+  /** Publie ou retire une enquête déjà relue (statut actif ↔ inactif). */
   toggleCase(c: StudioCase): void {
     this.error.set(null);
-    this.adminApi.setCaseEnabled(c.id, !c.isEnabled).subscribe({
-      next: ({ isEnabled }) =>
-        this.cases.update((list) => list?.map((x) => (x.id === c.id ? { ...x, isEnabled } : x))),
+    this.studioApi.changeStatus(c.id, c.status === 'active' ? 'inactive' : 'active').subscribe({
+      next: ({ status, statusLabel }) =>
+        this.cases.update((list) =>
+          list?.map((x) => (x.id === c.id ? { ...x, status, statusLabel } : x)),
+        ),
       error: (err: unknown) => this.error.set(errorMessage(err)),
     });
   }

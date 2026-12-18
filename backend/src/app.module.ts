@@ -6,6 +6,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminModule } from './admin/admin.module.js';
+import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { JwtAuthGuard } from './auth/jwt-auth.guard.js';
 import { CasesModule } from './cases/cases.module.js';
@@ -38,6 +39,7 @@ import { UsersModule } from './users/users.module.js';
     }),
     // Limite globale : 100 requêtes/min par IP ; plus stricte sur l'auth (voir AuthController).
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
+    AuditModule,
     StorageModule,
     UsersModule,
     AuthModule,

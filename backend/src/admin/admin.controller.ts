@@ -1,7 +1,9 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -11,12 +13,12 @@ import { CurrentUser, type AuthUser } from '../auth/current-user.decorator.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { Role } from '../users/role.js';
 import { AdminService } from './admin.service.js';
-import {
-  SearchUsersQuery,
-  SetCaseEnabledDto,
-  SetRoleDto,
-} from './dto/admin.dto.js';
+import { SearchUsersQuery, SetRoleDto } from './dto/admin.dto.js';
 
+/**
+ * Gestion des comptes. L'activation des enquêtes passe par le cycle de statut
+ * (POST /studio/cases/:id/status).
+ */
 @Controller('admin')
 @Roles(Role.Admin)
 export class AdminController {
@@ -36,11 +38,12 @@ export class AdminController {
     return this.admin.setRole(me.id, id, dto.role);
   }
 
-  @Patch('cases/:id')
-  setCaseEnabled(
+  @Delete('users/:id')
+  @HttpCode(204)
+  deleteUser(
+    @CurrentUser() me: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: SetCaseEnabledDto,
   ) {
-    return this.admin.setCaseEnabled(id, dto.isEnabled);
+    return this.admin.deleteUser(me.id, id);
   }
 }

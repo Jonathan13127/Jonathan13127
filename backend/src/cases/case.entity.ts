@@ -8,6 +8,7 @@ import {
 } from 'typeorm';
 import type { CaseAsset } from './case-asset.entity.js';
 import type { CaseStep } from './case-step.entity.js';
+import { CaseStatus } from './case-status.js';
 
 export enum Difficulty {
   Easy = 'facile',
@@ -53,9 +54,9 @@ export class CaseFile {
   @Column({ default: false })
   isPremium: boolean;
 
-  /** Visible et jouable par les joueurs. Seul un admin le change. */
-  @Column({ default: false })
-  isEnabled: boolean;
+  /** Voir CASE_TRANSITIONS pour les changements autorisés. */
+  @Column({ type: 'varchar', length: 16, default: CaseStatus.Draft })
+  status: CaseStatus;
 
   @OneToMany('CaseStep', 'caseFile')
   steps: CaseStep[];

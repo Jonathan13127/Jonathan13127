@@ -1,7 +1,10 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Like, Repository } from 'typeorm';
+import { DataSource, In, Like, Not, Repository } from 'typeorm';
+import { SYSTEM_ACTOR, type AuditActor } from '../audit/audit-context.js';
+import { AuditEvent } from '../audit/audit-event.js';
+import { AuditService } from '../audit/audit.service.js';
 import { Role } from './role.js';
 import { User } from './user.entity.js';
 
@@ -12,6 +15,8 @@ export class UsersService implements OnModuleInit {
 
   constructor(
     @InjectRepository(User) private readonly users: Repository<User>,
+    private readonly dataSource: DataSource,
+    private readonly audit: AuditService,
     config: ConfigService,
   ) {
     this.adminEmails = config
@@ -24,13 +29,16 @@ export class UsersService implements OnModuleInit {
   /** Promeut admin les comptes listés dans ADMIN_EMAILS (premier admin). */
   async onModuleInit() {
     if (this.adminEmails.length === 0) return;
-    const result = await this.users.update(
-      { email: In(this.adminEmails) },
-      { role: Role.Admin },
-    );
-    if (result.affected) {
+    const toPromote = await this.users.findBy({
+      email: In(this.adminEmails),
+      role: Not(Role.Admin),
+    });
+    for (const user of toPromote) {
+      await this.setRole(user.id, Role.Admin, SYSTEM_ACTOR);
+    }
+    if (toPromote.length) {
       this.logger.log(
-        `${result.affected} compte(s) promu(s) admin via ADMIN_EMAILS`,
+        `${toPromote.length} compte(s) promu(s) admin via ADMIN_EMAILS`,
       );
     }
   }
@@ -52,19 +60,39 @@ export class UsersService implements OnModuleInit {
       .getOne();
   }
 
+  /** Crée le compte ; son auteur, dans le journal, est le nouvel inscrit. */
   create(data: {
     email: string;
     displayName: string;
     passwordHash: string;
   }): Promise<User> {
     const email = normalizeEmail(data.email);
-    const user = this.users.create({
-      ...data,
-      email,
-      displayName: data.displayName.trim(),
-      role: this.adminEmails.includes(email) ? Role.Admin : Role.User,
+    return this.dataSource.transaction(async (em) => {
+      const user = await em.save(
+        em.create(User, {
+          ...data,
+          email,
+          displayName: data.displayName.trim(),
+          role: this.adminEmails.includes(email) ? Role.Admin : Role.User,
+        }),
+      );
+      await this.audit.record(
+        {
+          event: AuditEvent.AccountCreated,
+          targetId: user.id,
+          targetLabel: user.displayName,
+          details: { role: user.role },
+          actor: {
+            id: user.id,
+            name: user.displayName,
+            email: user.email,
+            role: user.role,
+          },
+        },
+        em,
+      );
+      return user;
     });
-    return this.users.save(user);
   }
 
   search(term?: string): Promise<User[]> {
@@ -76,9 +104,53 @@ export class UsersService implements OnModuleInit {
     });
   }
 
-  async setRole(id: string, role: Role): Promise<User | null> {
-    await this.users.update({ id }, { role });
-    return this.findById(id);
+  /** Change le rôle et le journalise. Null si le compte n'existe pas. */
+  async setRole(
+    id: string,
+    role: Role,
+    actor?: AuditActor,
+  ): Promise<User | null> {
+    return this.dataSource.transaction(async (em) => {
+      const user = await em.findOneBy(User, { id });
+      if (!user) return null;
+      if (user.role === role) return user;
+      const from = user.role;
+      user.role = role;
+      await em.save(user);
+      await this.audit.record(
+        {
+          event: AuditEvent.RoleChanged,
+          targetId: user.id,
+          targetLabel: user.displayName,
+          details: { from, to: role },
+          actor,
+        },
+        em,
+      );
+      return user;
+    });
+  }
+
+  /**
+   * Supprime le compte et le journalise. Les parties qu'il héberge sont
+   * supprimées avec lui ; ses étapes résolues restent, sans auteur.
+   */
+  async remove(id: string): Promise<User | null> {
+    return this.dataSource.transaction(async (em) => {
+      const user = await em.findOneBy(User, { id });
+      if (!user) return null;
+      await em.delete(User, { id });
+      await this.audit.record(
+        {
+          event: AuditEvent.AccountDeleted,
+          targetId: user.id,
+          targetLabel: user.displayName,
+          details: { email: user.email, role: user.role },
+        },
+        em,
+      );
+      return user;
+    });
   }
 }
 

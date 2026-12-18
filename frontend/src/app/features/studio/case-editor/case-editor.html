@@ -5,28 +5,26 @@
     <div>
       <h1>{{ d.title }}</h1>
       <p class="muted">
-        <span class="status" [class.status--on]="d.isEnabled">{{
-          d.isEnabled ? 'Activée' : 'Brouillon'
-        }}</span>
+        <span class="status" [class.status--on]="d.status === 'active'">{{ d.statusLabel }}</span>
         · {{ d.steps.length }} étape{{ d.steps.length > 1 ? 's' : '' }} ·
         {{ d.assets.length }} média{{ d.assets.length > 1 ? 's' : '' }}
       </p>
     </div>
-    @if (!d.isEnabled) {
+    @if (d.status === 'en_ecriture' || d.status === 'inactive') {
       <button type="button" class="btn btn--ghost btn--danger" (click)="deleteCase()">
         Supprimer
       </button>
     }
   </header>
 
-  @if (d.isEnabled) {
+  @if (d.status === 'en_ecriture') {
     <p class="alert alert--info">
-      Enquête activée : vos modifications sont visibles immédiatement, y compris dans les parties en
-      cours. Évitez de réordonner ou supprimer des étapes déjà jouées.
+      En cours d'écriture : soumettez le dossier à relecture pour qu'il soit publié.
     </p>
   } @else {
     <p class="alert alert--info">
-      Brouillon : un administrateur doit activer l'enquête pour la publier.
+      Dossier « {{ d.statusLabel }} » : le contenu est figé. Il doit repasser en écriture pour être
+      modifié.
     </p>
   }
 

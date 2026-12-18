@@ -5,6 +5,7 @@ import type { Role } from '../users/role.js';
 export interface AuthUser {
   id: string;
   email: string;
+  displayName: string;
   role: Role;
 }
 

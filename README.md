@@ -19,11 +19,70 @@ infra/            Configuration du stockage local
 |------|--------|
 | `user` | Lance des parties (solo ou coop) et invite par code ou lien |
 | `premium` | Comme `user`, plus les enquêtes premium |
-| `scenariste` | Crée et modifie les enquêtes, leurs étapes et leurs médias (studio) |
-| `admin` | Attribue les rôles, active ou désactive les enquêtes ; accès au studio |
+| `scenariste` | Crée et modifie les enquêtes, leurs étapes et leurs médias (studio) ; les soumet à relecture |
+| `relecteur` | Lit les dossiers soumis, les approuve (publication) ou les renvoie en écriture avec un motif |
+| `admin` | Attribue les rôles, supprime des comptes, active ou désactive les enquêtes ; tous les droits du back-office |
 
 Le premier admin se déclare avec `ADMIN_EMAILS` (promu à l'inscription ou au démarrage).
 En coop, seul l'hôte doit avoir accès à une enquête premium ; ses invités la jouent avec lui.
+
+## Cycle de vie d'un dossier
+
+Statuts : `en_ecriture` → `en_relecture` → `active` ⇄ `inactive`. Les transitions et les
+rôles autorisés sont dans `backend/src/cases/case-status.ts` (`CASE_TRANSITIONS`) :
+
+| De | Vers | Qui |
+|----|------|-----|
+| En cours d'écriture | En attente de relecture | scénariste, admin |
+| En attente de relecture | En cours d'écriture (retrait ou refus) | scénariste, relecteur, admin |
+| En attente de relecture | Active | relecteur, admin |
+| Active | Inactive | admin |
+| Inactive | Active | admin |
+| Inactive | En cours d'écriture | scénariste, admin |
+
+- Le contenu (infos, étapes, médias) n'est modifiable qu'**en cours d'écriture**.
+- Soumettre ou publier exige au moins une étape et aucun média en cours d'envoi.
+- Les joueurs ne voient que les dossiers actifs. Un dossier inactif garde ses parties en
+  cours ; le rouvrir en écriture les clôt (abandonnées).
+- Suppression possible seulement en écriture ou inactif.
+
+## Historique (audit)
+
+Le module `audit` (`backend/src/audit`) tient un journal **en ajout seul** (table
+`audit_log`) :
+
+| Événement | Valeur |
+|-----------|--------|
+| Création de dossier | `dossier.creation` |
+| Mise à jour de dossier (infos, étape, média ; détail dans `details.action`) | `dossier.mise_a_jour` |
+| Changement de statut (`from`, `to`, `comment`) | `dossier.changement_statut` |
+| Suppression de dossier | `dossier.suppression` |
+| Création de compte | `compte.creation` |
+| Changement de rôle (`from`, `to`) | `compte.changement_role` |
+| Suppression de compte | `compte.suppression` |
+
+Chaque ligne porte la date et l'heure, l'événement, l'UUID du dossier (ou du compte),
+l'auteur (id, nom, e-mail, rôle, copiés au moment T) et le détail des changements
+(ancienne et nouvelle valeur). Pas de clé étrangère : l'historique survit aux
+suppressions. En SQLite, des triggers refusent toute modification ou suppression.
+
+Brancher l'audit sur un service : le module est global, il suffit d'injecter
+`AuditService` et d'appeler `record()` dans la transaction de la modification.
+Si le journal échoue, la modification est annulée.
+
+```ts
+await this.dataSource.transaction(async (em) => {
+  await em.save(caseFile);
+  await this.audit.record(
+    { event: AuditEvent.CaseUpdated, targetId: caseFile.id, details: { … } },
+    em,
+  );
+});
+```
+
+L'auteur est l'utilisateur de la requête en cours (posé par `AuditContextInterceptor`).
+Hors requête HTTP (tâche de démarrage, script), passer `actor` ou utiliser `runAs()` ;
+sans auteur, `record()` refuse d'écrire.
 
 ## Stockage des médias (PNG, MP4, texte)
 
@@ -52,8 +111,9 @@ ne publie plus d'images.
 | `storage` | Client S3 : URL présignées, création du bucket et de sa règle CORS |
 | `cases` | Catalogue des enquêtes, étapes, médias ; enquêtes de démonstration |
 | `games` | Parties solo/coop, progression par étape, indices, tableau de bord |
-| `studio` | Édition du contenu (scénaristes, admins) |
-| `admin` | Rôles et activation des enquêtes |
+| `studio` | Back-office des dossiers : édition, cycle de statut |
+| `audit` | Journal des actions sur les dossiers et les comptes |
+| `admin` | Rôles et suppression des comptes |
 
 Routes (préfixe `/api`, JWT requis sauf inscription et connexion) :
 
@@ -63,10 +123,13 @@ Routes (préfixe `/api`, JWT requis sauf inscription et connexion) :
   `POST /games/:id/start` · `POST /games/:id/abandon` · `GET /games/:id/dossier` ·
   `GET /games/:id/steps/:position/hint` · `POST /games/:id/answer` · `GET /me/dashboard`
 - **Studio** : `GET|POST /studio/cases` · `GET|PATCH|DELETE /studio/cases/:id` ·
+  `POST /studio/cases/:id/status` (`{ status, comment? }`) ·
   `POST /studio/cases/:id/steps` · `PUT /studio/cases/:id/steps/order` ·
   `PATCH|DELETE /studio/steps/:id` · `POST /studio/cases/:id/assets` ·
   `POST /studio/assets/:id/confirm` · `PATCH|DELETE /studio/assets/:id`
-- **Admin** : `GET /admin/users?search=` · `PATCH /admin/users/:id/role` · `PATCH /admin/cases/:id`
+- **Admin** : `GET /admin/users?search=` · `PATCH /admin/users/:id/role` · `DELETE /admin/users/:id`
+- **Historique** : `GET /audit?targetId=&targetType=&event=&actorId=&from=&to=&limit=&offset=`
+  (admin, scénariste, relecteur ; les événements de compte sont réservés aux admins)
 
 ## Frontend (`frontend/src/app`)
 

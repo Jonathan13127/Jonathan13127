@@ -1,0 +1,162 @@
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  OnModuleInit,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { isUUID } from 'class-validator';
+import {
+  Between,
+  DataSource,
+  EntityManager,
+  FindOptionsWhere,
+  LessThanOrEqual,
+  MoreThanOrEqual,
+  Repository,
+} from 'typeorm';
+import { Role } from '../users/role.js';
+import { AuditActor, currentActor } from './audit-context.js';
+import {
+  AUDIT_EVENT_LABELS,
+  AuditEvent,
+  AuditTargetType,
+  targetTypeOf,
+} from './audit-event.js';
+import { AuditDetails, AuditLog } from './audit-log.entity.js';
+import { AuditQuery } from './dto/audit-query.dto.js';
+
+export interface AuditEntry {
+  event: AuditEvent;
+  /** UUID du dossier, ou du compte pour les événements de compte. */
+  targetId: string;
+  /** Titre du dossier ou nom du compte, conservé même après suppression. */
+  targetLabel?: string | null;
+  details?: AuditDetails | null;
+  /** Par défaut, l'utilisateur de la requête en cours (voir runAs). */
+  actor?: AuditActor;
+}
+
+/**
+ * Journal d'audit, utilisable depuis n'importe quel service : le module est
+ * global, il suffit d'injecter AuditService et d'appeler record().
+ *
+ * Pour que l'action et sa trace soient indissociables, appeler record() dans
+ * la même transaction que la modification en passant son EntityManager :
+ * si l'écriture du journal échoue, la modification est annulée.
+ */
+@Injectable()
+export class AuditService implements OnModuleInit {
+  private readonly logger = new Logger(AuditService.name);
+
+  constructor(
+    @InjectRepository(AuditLog) private readonly logs: Repository<AuditLog>,
+    private readonly dataSource: DataSource,
+  ) {}
+
+  /** SQLite : interdit toute modification ou suppression du journal. */
+  async onModuleInit() {
+    if (this.dataSource.options.type !== 'better-sqlite3') return;
+    for (const op of ['UPDATE', 'DELETE']) {
+      await this.dataSource.query(
+        `CREATE TRIGGER IF NOT EXISTS audit_log_no_${op.toLowerCase()}
+         BEFORE ${op} ON audit_log
+         BEGIN SELECT RAISE(ABORT, 'audit_log est en ajout seul'); END`,
+      );
+    }
+  }
+
+  async record(entry: AuditEntry, manager?: EntityManager): Promise<AuditLog> {
+    const actor = entry.actor ?? currentActor();
+    if (!actor) {
+      // Une action sans auteur ne doit pas passer : la transaction est annulée.
+      throw new Error(
+        `Audit ${entry.event} : auteur inconnu (hors requête HTTP, utiliser runAs())`,
+      );
+    }
+    if (!isUUID(entry.targetId)) {
+      throw new Error(`Audit ${entry.event} : identifiant cible invalide`);
+    }
+    const repo = manager ? manager.getRepository(AuditLog) : this.logs;
+    const log = await repo.save(
+      repo.create({
+        occurredAt: new Date(),
+        event: entry.event,
+        targetType: targetTypeOf(entry.event),
+        targetId: entry.targetId,
+        targetLabel: entry.targetLabel ?? null,
+        actorId: actor.id,
+        actorName: actor.name,
+        actorEmail: actor.email,
+        actorRole: actor.role,
+        details: entry.details ?? null,
+      }),
+    );
+    this.logger.debug(
+      `${entry.event} ${entry.targetId} par ${actor.id ?? 'système'}`,
+    );
+    return log;
+  }
+
+  /**
+   * Recherche dans le journal, du plus récent au plus ancien. Hors admin,
+   * seuls les événements de dossier sont visibles.
+   */
+  async search(query: AuditQuery, viewerRole: Role) {
+    let targetType = query.targetType;
+    if (viewerRole !== Role.Admin) {
+      if (
+        targetType === AuditTargetType.Account ||
+        (query.event && targetTypeOf(query.event) === AuditTargetType.Account)
+      ) {
+        throw new ForbiddenException(
+          "L'historique des comptes est réservé aux admins",
+        );
+      }
+      targetType = AuditTargetType.Case;
+    }
+
+    const where: FindOptionsWhere<AuditLog> = {};
+    if (targetType) where.targetType = targetType;
+    if (query.targetId) where.targetId = query.targetId;
+    if (query.event) where.event = query.event;
+    if (query.actorId) where.actorId = query.actorId;
+    if (query.from && query.to) {
+      where.occurredAt = Between(new Date(query.from), new Date(query.to));
+    } else if (query.from) {
+      where.occurredAt = MoreThanOrEqual(new Date(query.from));
+    } else if (query.to) {
+      where.occurredAt = LessThanOrEqual(new Date(query.to));
+    }
+
+    const limit = query.limit ?? 50;
+    const offset = query.offset ?? 0;
+    const [rows, total] = await this.logs.findAndCount({
+      where,
+      // Ordre d'insertion = ordre chronologique exact.
+      order: { id: 'DESC' },
+      take: limit,
+      skip: offset,
+    });
+    return { items: rows.map(toAuditView), total, limit, offset };
+  }
+}
+
+export function toAuditView(log: AuditLog) {
+  return {
+    id: log.id,
+    occurredAt: log.occurredAt,
+    event: log.event,
+    eventLabel: AUDIT_EVENT_LABELS[log.event] ?? log.event,
+    targetType: log.targetType,
+    targetId: log.targetId,
+    targetLabel: log.targetLabel,
+    actor: {
+      id: log.actorId,
+      name: log.actorName,
+      email: log.actorEmail,
+      role: log.actorRole,
+    },
+    details: log.details,
+  };
+}

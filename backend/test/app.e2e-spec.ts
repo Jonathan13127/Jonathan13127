@@ -2,6 +2,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { DataSource } from 'typeorm';
 import { AppModule } from './../src/app.module.js';
 import { StorageService } from './../src/storage/storage.service.js';
 import { FakeStorage } from './fake-storage.js';
@@ -39,6 +40,8 @@ describe('API (e2e)', () => {
       'carol',
       'dave',
       'erin',
+      'relec',
+      'zoe',
     ]) {
       const res = await request(app.getHttpServer())
         .post('/api/auth/register')
@@ -118,11 +121,21 @@ describe('API (e2e)', () => {
     });
   });
 
-  describe('studio, activation et partie solo', () => {
+  describe('cycle de vie du dossier, partie solo et historique', () => {
     let caseId: string;
     let stepIds: string[];
 
-    it('le scénariste crée une enquête en étapes avec un média', async () => {
+    const history = async (who = 'relec') =>
+      (await as(who).get(`/audit?targetId=${caseId}`).expect(200)).body as {
+        total: number;
+        items: {
+          event: string;
+          actor: { id: string; name: string };
+          details: Record<string, unknown>;
+        }[];
+      };
+
+    it('le scénariste crée un dossier en écriture, en étapes, avec un média', async () => {
       const created = await as('scenar')
         .post('/studio/cases', {
           title: 'Le Chat Noir',
@@ -136,7 +149,7 @@ describe('API (e2e)', () => {
       caseId = created.body.id;
       expect(created.body).toMatchObject({
         slug: 'le-chat-noir',
-        isEnabled: false,
+        status: 'en_ecriture',
       });
 
       await as('scenar')
@@ -194,20 +207,64 @@ describe('API (e2e)', () => {
         .post(`/studio/assets/${assetId}/confirm`)
         .expect(200);
       expect(confirmed.body.status).toBe('ready');
+
+      // Modification sans effet : rien à journaliser.
+      await as('scenar')
+        .patch(`/studio/cases/${caseId}`, { title: 'Le Chat Noir' })
+        .expect(200);
     });
 
-    it("l'enquête reste invisible tant qu'un admin ne l'active pas", async () => {
-      const list = await as('alice').get('/cases').expect(200);
-      expect(
-        list.body.find((c: { id: string }) => c.id === caseId),
-      ).toBeUndefined();
+    it('relecture : refus motivé, correction, puis approbation', async () => {
+      await as('admin')
+        .patch(`/admin/users/${ids.relec}/role`, { role: 'relecteur' })
+        .expect(200);
+      const studio = await as('relec')
+        .get(`/studio/cases/${caseId}`)
+        .expect(200);
+      expect(studio.body.allowedTransitions).toEqual([]);
+      await as('relec')
+        .patch(`/studio/cases/${caseId}`, { title: 'Pirate' })
+        .expect(403);
+
+      // Pas de publication directe depuis l'écriture.
+      await as('admin')
+        .post(`/studio/cases/${caseId}/status`, { status: 'active' })
+        .expect(409);
+      await as('scenar')
+        .post(`/studio/cases/${caseId}/status`, { status: 'en_relecture' })
+        .expect(200);
+
+      // En relecture, le contenu est figé et reste invisible des joueurs.
+      await as('scenar')
+        .patch(`/studio/steps/${stepIds[0]}`, { hint: 'Regardez le tapis' })
+        .expect(409);
       await as('alice').get(`/cases/${caseId}`).expect(404);
       await as('scenar')
-        .patch(`/admin/cases/${caseId}`, { isEnabled: true })
+        .post(`/studio/cases/${caseId}/status`, { status: 'active' })
         .expect(403);
-      await as('admin')
-        .patch(`/admin/cases/${caseId}`, { isEnabled: true })
+
+      const rejected = await as('relec')
+        .post(`/studio/cases/${caseId}/status`, {
+          status: 'en_ecriture',
+          comment: "L'indice de l'étape 1 est trop vague",
+        })
         .expect(200);
+      expect(rejected.body.status).toBe('en_ecriture');
+
+      await as('scenar')
+        .patch(`/studio/steps/${stepIds[0]}`, { hint: 'Regardez le tapis' })
+        .expect(200);
+      await as('scenar')
+        .post(`/studio/cases/${caseId}/status`, { status: 'en_relecture' })
+        .expect(200);
+      const approved = await as('relec')
+        .post(`/studio/cases/${caseId}/status`, { status: 'active' })
+        .expect(200);
+      expect(approved.body).toMatchObject({
+        status: 'active',
+        allowedTransitions: [],
+      });
+
       const detail = await as('alice').get(`/cases/${caseId}`).expect(200);
       expect(detail.body).toMatchObject({ stepCount: 2, locked: false });
     });
@@ -234,7 +291,7 @@ describe('API (e2e)', () => {
       const hint = await as('alice')
         .get(`/games/${gameId}/steps/0/hint`)
         .expect(200);
-      expect(hint.body.hint).toBe('Cherchez bien');
+      expect(hint.body.hint).toBe('Regardez le tapis');
 
       const wrong = await as('alice')
         .post(`/games/${gameId}/answer`, {
@@ -285,15 +342,160 @@ describe('API (e2e)', () => {
       expect(res.body.active).toHaveLength(0);
     });
 
-    it('suppression : seulement une fois désactivée, médias compris', async () => {
+    it('désactivation, réouverture (parties closes) puis suppression', async () => {
+      const open = await as('bob')
+        .post('/games', { caseId, mode: 'solo' })
+        .expect(201);
+
       await as('scenar').del(`/studio/cases/${caseId}`).expect(409);
+      await as('relec')
+        .post(`/studio/cases/${caseId}/status`, { status: 'inactive' })
+        .expect(403);
       await as('admin')
-        .patch(`/admin/cases/${caseId}`, { isEnabled: false })
+        .post(`/studio/cases/${caseId}/status`, { status: 'inactive' })
         .expect(200);
+      const list = await as('alice').get('/cases').expect(200);
+      expect(
+        list.body.find((c: { id: string }) => c.id === caseId),
+      ).toBeUndefined();
+      // Les parties déjà lancées continuent tant que le dossier est inactif.
+      await as('bob').get(`/games/${open.body.id}/dossier`).expect(200);
+
+      await as('scenar')
+        .post(`/studio/cases/${caseId}/status`, { status: 'en_ecriture' })
+        .expect(200);
+      const closed = await as('bob').get(`/games/${open.body.id}`).expect(200);
+      expect(closed.body.status).toBe('abandonnee');
+
       await as('scenar').del(`/studio/cases/${caseId}`).expect(204);
       expect([...storage.objects.keys()].some((k) => k.includes(caseId))).toBe(
         false,
       );
+    });
+
+    it("l'historique trace chaque action, avec auteur, date et détail", async () => {
+      const { items, total } = await history();
+      const events = items.map((i) => i.event).reverse();
+      expect(events).toEqual([
+        'dossier.creation',
+        'dossier.mise_a_jour', // étape 1
+        'dossier.mise_a_jour', // étape 2
+        'dossier.mise_a_jour', // média
+        'dossier.changement_statut', // soumission
+        'dossier.changement_statut', // refus
+        'dossier.mise_a_jour', // indice corrigé
+        'dossier.changement_statut', // nouvelle soumission
+        'dossier.changement_statut', // approbation
+        'dossier.changement_statut', // désactivation
+        'dossier.changement_statut', // réouverture
+        'dossier.suppression',
+      ]);
+      expect(total).toBe(12);
+
+      const chronological = [...items].reverse();
+      expect(chronological[0]).toMatchObject({
+        actor: { id: ids.scenar, name: 'scenar' },
+        details: { status: 'en_ecriture' },
+      });
+      expect(chronological[3].details).toMatchObject({
+        action: 'media.ajout',
+        kind: 'image',
+        fileName: 'photo.png',
+        stepId: stepIds[1],
+      });
+      expect(chronological[5]).toMatchObject({
+        actor: { id: ids.relec },
+        details: {
+          from: 'en_relecture',
+          to: 'en_ecriture',
+          comment: "L'indice de l'étape 1 est trop vague",
+        },
+      });
+      expect(chronological[6].details).toMatchObject({
+        action: 'etape.modification',
+        changes: { hint: { from: 'Cherchez bien', to: 'Regardez le tapis' } },
+      });
+      expect(chronological[10].details).toMatchObject({
+        from: 'inactive',
+        to: 'en_ecriture',
+        gamesAbandoned: 1,
+      });
+      for (const item of items) {
+        expect(item).toMatchObject({
+          targetId: caseId,
+          targetLabel: 'Le Chat Noir',
+        });
+        expect(
+          Date.parse((item as { occurredAt: string }).occurredAt),
+        ).not.toBeNaN();
+      }
+
+      const statusOnly = await as('scenar')
+        .get(
+          `/audit?targetId=${caseId}&event=dossier.changement_statut&limit=2`,
+        )
+        .expect(200);
+      expect(statusOnly.body).toMatchObject({ total: 6, limit: 2 });
+      expect(statusOnly.body.items).toHaveLength(2);
+    });
+
+    it("l'historique est en ajout seul et réservé au back-office", async () => {
+      await as('alice').get('/audit').expect(403);
+      await as('relec').get('/audit?targetType=compte').expect(403);
+      await as('relec').get('/audit?event=compte.creation').expect(403);
+      await as('admin').get('/audit?limit=500').expect(400);
+
+      const db = app.get(DataSource);
+      await expect(
+        db.query(`UPDATE audit_log SET actorName = 'x'`),
+      ).rejects.toThrow(/ajout seul/);
+      await expect(db.query('DELETE FROM audit_log')).rejects.toThrow(
+        /ajout seul/,
+      );
+    });
+  });
+
+  describe('comptes', () => {
+    it('création, changement de rôle et suppression sont journalisés', async () => {
+      await as('admin').del(`/admin/users/${ids.admin}`).expect(400);
+      await as('scenar').del(`/admin/users/${ids.zoe}`).expect(403);
+      await as('admin')
+        .patch(`/admin/users/${ids.zoe}/role`, { role: 'premium' })
+        .expect(200);
+      await as('admin').del(`/admin/users/${ids.zoe}`).expect(204);
+      await as('admin').del(`/admin/users/${ids.zoe}`).expect(404);
+      await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ email: 'zoe@example.com', password: 'motdepasse' })
+        .expect(401);
+
+      const res = await as('admin')
+        .get(`/audit?targetType=compte&targetId=${ids.zoe}`)
+        .expect(200);
+      const items = [...res.body.items].reverse();
+      expect(items.map((i: { event: string }) => i.event)).toEqual([
+        'compte.creation',
+        'compte.changement_role',
+        'compte.suppression',
+      ]);
+      expect(items[0]).toMatchObject({
+        actor: { id: ids.zoe, name: 'zoe' },
+        details: { role: 'user' },
+      });
+      expect(items[1]).toMatchObject({
+        actor: { id: ids.admin, name: 'admin', role: 'admin' },
+        details: { from: 'user', to: 'premium' },
+      });
+      expect(items[2]).toMatchObject({
+        targetLabel: 'zoe',
+        actor: { id: ids.admin },
+      });
+
+      // Le premier admin, promu au démarrage, l'est dès la création du compte.
+      const admin = await as('admin')
+        .get(`/audit?targetId=${ids.admin}`)
+        .expect(200);
+      expect(admin.body.items[0].details).toEqual({ role: 'admin' });
     });
   });
 

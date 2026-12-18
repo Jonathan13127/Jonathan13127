@@ -49,7 +49,12 @@ export class JwtAuthGuard implements CanActivate {
     }
     const user = await this.users.findById(payload.sub);
     if (!user) throw new UnauthorizedException();
-    request.user = { id: user.id, email: user.email, role: user.role };
+    request.user = {
+      id: user.id,
+      email: user.email,
+      displayName: user.displayName,
+      role: user.role,
+    };
 
     const roles = this.reflector.getAllAndOverride<Role[] | undefined>(
       ROLES_KEY,

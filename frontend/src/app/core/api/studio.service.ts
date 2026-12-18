@@ -1,7 +1,15 @@
 import { HttpClient, HttpEvent, HttpEventType } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { concat, filter, map, Observable, switchMap } from 'rxjs';
-import { Asset, CaseInput, StepInput, StudioCase, StudioCaseDetail, StudioStep } from '../models';
+import {
+  Asset,
+  CaseInput,
+  CaseStatus,
+  StepInput,
+  StudioCase,
+  StudioCaseDetail,
+  StudioStep,
+} from '../models';
 
 interface UploadTicket {
   asset: Asset;
@@ -30,6 +38,13 @@ export class StudioService {
 
   update(id: string, input: Partial<CaseInput>): Observable<StudioCaseDetail> {
     return this.http.patch<StudioCaseDetail>(`/api/studio/cases/${id}`, input);
+  }
+
+  changeStatus(id: string, status: CaseStatus, comment?: string): Observable<StudioCaseDetail> {
+    return this.http.post<StudioCaseDetail>(`/api/studio/cases/${id}/status`, {
+      status,
+      comment,
+    });
   }
 
   remove(id: string): Observable<void> {

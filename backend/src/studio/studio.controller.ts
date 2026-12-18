@@ -10,6 +10,7 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
+import { CurrentUser, type AuthUser } from '../auth/current-user.decorator.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { Role } from '../users/role.js';
 import { RequestUploadDto, UpdateAssetDto } from './dto/asset.dto.js';
@@ -19,15 +20,20 @@ import {
   ReorderStepsDto,
   UpdateStepDto,
 } from './dto/step.dto.js';
+import { ChangeStatusDto } from './dto/status.dto.js';
 import { StudioService } from './studio.service.js';
 
-/** Édition du contenu : scénaristes et admins. */
+/**
+ * Back-office des dossiers. Écriture : scénaristes et admins. Lecture et
+ * changement de statut : aussi les relecteurs (voir CASE_TRANSITIONS).
+ */
 @Controller('studio')
 @Roles(Role.Scenarist, Role.Admin)
 export class StudioController {
   constructor(private readonly studio: StudioService) {}
 
   @Get('cases')
+  @Roles(Role.Scenarist, Role.Reviewer, Role.Admin)
   list() {
     return this.studio.list();
   }
@@ -38,8 +44,20 @@ export class StudioController {
   }
 
   @Get('cases/:id')
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.studio.get(id);
+  @Roles(Role.Scenarist, Role.Reviewer, Role.Admin)
+  get(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.studio.get(id, user.role);
+  }
+
+  @Post('cases/:id/status')
+  @HttpCode(200)
+  @Roles(Role.Scenarist, Role.Reviewer, Role.Admin)
+  changeStatus(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ChangeStatusDto,
+  ) {
+    return this.studio.changeStatus(id, dto.status, user.role, dto.comment);
   }
 
   @Patch('cases/:id')

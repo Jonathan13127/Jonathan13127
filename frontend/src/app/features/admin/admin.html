@@ -93,16 +93,20 @@
               <td>{{ c.stepCount }}</td>
               <td>{{ c.assetCount }}</td>
               <td>
-                <button
-                  type="button"
-                  class="toggle"
-                  role="switch"
-                  [attr.aria-checked]="c.isEnabled"
-                  [class.toggle--on]="c.isEnabled"
-                  (click)="toggleCase(c)"
-                >
-                  {{ c.isEnabled ? 'Activée' : 'Désactivée' }}
-                </button>
+                @if (c.status === 'active' || c.status === 'inactive') {
+                  <button
+                    type="button"
+                    class="toggle"
+                    role="switch"
+                    [attr.aria-checked]="c.status === 'active'"
+                    [class.toggle--on]="c.status === 'active'"
+                    (click)="toggleCase(c)"
+                  >
+                    {{ c.statusLabel }}
+                  </button>
+                } @else {
+                  <span class="status">{{ c.statusLabel }}</span>
+                }
               </td>
             </tr>
           }

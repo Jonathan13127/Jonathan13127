@@ -9,3 +9,4 @@ backend/data/
 .DS_Store
 .vscode/*
 !.vscode/extensions.json
+*.tsbuildinfo

@@ -5,11 +5,15 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, Repository } from 'typeorm';
+import { DataSource, In, IsNull, Repository } from 'typeorm';
+import { SYSTEM_ACTOR } from '../audit/audit-context.js';
+import { AuditEvent } from '../audit/audit-event.js';
+import { AuditService } from '../audit/audit.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import { canAccessPremium, canEditContent, Role } from '../users/role.js';
+import { canAccessPremium, isStaff, Role } from '../users/role.js';
 import { AssetStatus, CaseAsset } from './case-asset.entity.js';
 import { CaseStep } from './case-step.entity.js';
+import { CaseStatus } from './case-status.js';
 import { CaseFile, Difficulty } from './case.entity.js';
 import { SEED_CASES } from './cases.seed.js';
 import { toAssetView, toCaseSummary } from './serializers.js';
@@ -21,20 +25,21 @@ export class CasesService implements OnModuleInit {
     @InjectRepository(CaseStep) private readonly steps: Repository<CaseStep>,
     @InjectRepository(CaseAsset) private readonly assets: Repository<CaseAsset>,
     private readonly storage: StorageService,
+    private readonly audit: AuditService,
+    private readonly dataSource: DataSource,
   ) {}
 
+  /** Enquêtes de démonstration, publiées directement (auteur : système). */
   async onModuleInit() {
     for (const { steps, ...seed } of SEED_CASES) {
-      let caseFile = await this.cases.findOneBy({ slug: seed.slug });
-      if (!caseFile) {
-        caseFile = await this.cases.save(
-          this.cases.create({ ...seed, isEnabled: true }),
+      if (await this.cases.existsBy({ slug: seed.slug })) continue;
+      await this.dataSource.transaction(async (em) => {
+        const caseFile = await em.save(
+          em.create(CaseFile, { ...seed, status: CaseStatus.Active }),
         );
-      }
-      if ((await this.steps.countBy({ caseFileId: caseFile.id })) === 0) {
-        await this.steps.save(
+        await em.save(
           steps.map((s, position) =>
-            this.steps.create({
+            em.create(CaseStep, {
               ...s,
               hint: s.hint ?? null,
               position,
@@ -42,14 +47,27 @@ export class CasesService implements OnModuleInit {
             }),
           ),
         );
-      }
+        await this.audit.record(
+          {
+            event: AuditEvent.CaseCreated,
+            targetId: caseFile.id,
+            targetLabel: caseFile.title,
+            details: { source: 'demo', status: caseFile.status },
+            actor: SYSTEM_ACTOR,
+          },
+          em,
+        );
+      });
     }
   }
 
-  /** Catalogue : enquêtes activées, premium signalées comme verrouillées. */
+  /** Catalogue : enquêtes actives, premium signalées comme verrouillées. */
   async listForPlayer(role: Role, difficulty?: Difficulty) {
     const list = await this.cases.find({
-      where: { isEnabled: true, ...(difficulty ? { difficulty } : {}) },
+      where: {
+        status: CaseStatus.Active,
+        ...(difficulty ? { difficulty } : {}),
+      },
       order: { estimatedMinutes: 'ASC' },
     });
     const counts = await countByCase(
@@ -66,7 +84,7 @@ export class CasesService implements OnModuleInit {
 
   async getForPlayer(id: string, role: Role) {
     const found = await this.cases.findOneBy({ id });
-    if (!found || (!found.isEnabled && !canEditContent(role))) {
+    if (!found || !isVisibleTo(found, role)) {
       throw new NotFoundException('Enquête introuvable');
     }
     const stepCount = await this.countSteps(id);
@@ -76,7 +94,7 @@ export class CasesService implements OnModuleInit {
   /** Vérifie qu'une partie peut être lancée sur cette enquête par ce rôle. */
   async findPlayable(id: string, role: Role): Promise<CaseFile> {
     const found = await this.cases.findOneBy({ id });
-    if (!found || (!found.isEnabled && !canEditContent(role))) {
+    if (!found || !isVisibleTo(found, role)) {
       throw new NotFoundException('Enquête introuvable');
     }
     if (found.isPremium && !canAccessPremium(role)) {
@@ -135,4 +153,9 @@ export async function countByCase(
     .groupBy('x.caseFileId')
     .getRawMany<{ caseId: string; count: number | string }>();
   return new Map(rows.map((r) => [r.caseId, Number(r.count)]));
+}
+
+/** Les joueurs ne voient que les enquêtes actives ; le back-office voit tout. */
+function isVisibleTo(caseFile: CaseFile, role: Role): boolean {
+  return caseFile.status === CaseStatus.Active || isStaff(role);
 }

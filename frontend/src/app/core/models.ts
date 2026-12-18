@@ -1,10 +1,11 @@
-export type Role = 'user' | 'premium' | 'admin' | 'scenariste';
+export type Role = 'user' | 'premium' | 'admin' | 'scenariste' | 'relecteur';
 
 export const ROLE_LABELS: Record<Role, string> = {
   user: 'Utilisateur',
   premium: 'Premium',
   admin: 'Admin',
   scenariste: 'Scénariste',
+  relecteur: 'Relecteur',
 };
 
 export const ROLES = Object.keys(ROLE_LABELS) as Role[];
@@ -138,6 +139,9 @@ export interface Dashboard {
 
 // ---------- Studio ----------
 
+/** Cycle de vie d'un dossier (voir CASE_TRANSITIONS côté API). */
+export type CaseStatus = 'en_ecriture' | 'en_relecture' | 'active' | 'inactive';
+
 export interface StudioCase {
   id: string;
   slug: string;
@@ -148,7 +152,8 @@ export interface StudioCase {
   maxPlayers: number;
   estimatedMinutes: number;
   isPremium: boolean;
-  isEnabled: boolean;
+  status: CaseStatus;
+  statusLabel: string;
   stepCount: number;
   assetCount: number;
   updatedAt: string;
@@ -166,6 +171,8 @@ export interface StudioStep {
 }
 
 export interface StudioCaseDetail extends StudioCase {
+  /** Statuts vers lesquels l'utilisateur courant peut faire passer le dossier. */
+  allowedTransitions?: CaseStatus[];
   steps: StudioStep[];
   assets: Asset[];
 }
