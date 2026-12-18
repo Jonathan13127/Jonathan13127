@@ -1,0 +1,17 @@
+<header class="header">
+  <div class="container header__inner">
+    <a routerLink="/" class="brand">🔎 <span>Enquêtes</span></a>
+
+    <nav class="nav">
+      @if (auth.user(); as user) {
+        <a routerLink="/enquetes" routerLinkActive="active">Enquêtes</a>
+        <a routerLink="/parties" routerLinkActive="active">Mes parties</a>
+        <span class="nav__user">{{ user.displayName }}</span>
+        <button type="button" class="btn btn--ghost" (click)="auth.logout()">Déconnexion</button>
+      } @else {
+        <a routerLink="/connexion" routerLinkActive="active">Connexion</a>
+        <a routerLink="/inscription" class="btn btn--primary">Créer un compte</a>
+      }
+    </nav>
+  </div>
+</header>

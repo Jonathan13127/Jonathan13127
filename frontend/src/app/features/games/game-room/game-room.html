@@ -1,0 +1,46 @@
+<a routerLink="/parties" class="back">← Mes parties</a>
+
+@if (game.hasValue()) {
+  @let g = game.value();
+  <article class="card dossier">
+    <span class="badge" [attr.data-difficulty]="g.caseFile.difficulty">{{
+      g.caseFile.difficulty
+    }}</span>
+    <h1>{{ g.caseFile.title }}</h1>
+    <p class="meta">
+      {{ g.mode === 'solo' ? '🕵️ Partie solo' : '🤝 Partie en coopération' }} ·
+      {{ statusLabels[g.status] }}
+    </p>
+
+    @if (g.joinCode) {
+      <p>
+        Code à partager avec vos coéquipiers :
+        <strong class="code">{{ g.joinCode }}</strong>
+      </p>
+    }
+
+    <h3>Enquêteurs ({{ g.players.length }}/{{ g.caseFile.maxPlayers }})</h3>
+    <ul class="players">
+      @for (p of g.players; track p.id) {
+        <li>
+          {{ p.displayName }}
+          @if (p.id === g.host.id) {
+            <span class="muted">(hôte)</span>
+          }
+        </li>
+      }
+    </ul>
+  </article>
+
+  <section class="card placeholder">
+    <h3>🗂 Tableau d'enquête</h3>
+    <p class="muted">
+      Ici viendront les pièces du dossier, les interrogatoires, le tableau des indices et
+      l'accusation finale.
+    </p>
+  </section>
+} @else if (game.error()) {
+  <p class="alert alert--error">Partie introuvable ou accès refusé.</p>
+} @else {
+  <p class="muted">Chargement de la partie…</p>
+}

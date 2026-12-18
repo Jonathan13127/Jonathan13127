@@ -1,0 +1,44 @@
+<a routerLink="/enquetes" class="back">← Toutes les enquêtes</a>
+
+@if (caseFile.hasValue()) {
+  @let c = caseFile.value();
+  <article class="card dossier">
+    <span class="badge" [attr.data-difficulty]="c.difficulty">{{ c.difficulty }}</span>
+    <h1>{{ c.title }}</h1>
+    <p class="lead">{{ c.summary }}</p>
+    <p class="meta">
+      ⏱ ~{{ c.estimatedMinutes }} min · 👥 {{ c.minPlayers }} à {{ c.maxPlayers }} joueurs
+    </p>
+
+    @if (error(); as message) {
+      <p class="alert alert--error">{{ message }}</p>
+    }
+
+    <div class="actions">
+      @if (c.minPlayers <= 1) {
+        <button
+          type="button"
+          class="btn btn--primary"
+          [disabled]="starting()"
+          (click)="start('solo')"
+        >
+          {{ starting() === 'solo' ? 'Ouverture…' : 'Enquêter en solo' }}
+        </button>
+      }
+      @if (c.maxPlayers >= 2) {
+        <button
+          type="button"
+          class="btn btn--ghost"
+          [disabled]="starting()"
+          (click)="start('coop')"
+        >
+          {{ starting() === 'coop' ? 'Création…' : 'Créer une partie coop' }}
+        </button>
+      }
+    </div>
+  </article>
+} @else if (caseFile.error()) {
+  <p class="alert alert--error">Ce dossier est introuvable.</p>
+} @else {
+  <p class="muted">Ouverture du dossier…</p>
+}

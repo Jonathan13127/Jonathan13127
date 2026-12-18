@@ -1,0 +1,48 @@
+<header class="page-header">
+  <h1>Enquêtes disponibles</h1>
+  <div class="chips" role="group" aria-label="Filtrer par difficulté">
+    <button
+      type="button"
+      class="chip"
+      [class.chip--active]="!filter()"
+      (click)="filter.set(undefined)"
+    >
+      Toutes
+    </button>
+    @for (d of difficulties; track d) {
+      <button
+        type="button"
+        class="chip"
+        [class.chip--active]="filter() === d"
+        (click)="filter.set(d)"
+      >
+        {{ d }}
+      </button>
+    }
+  </div>
+</header>
+
+@if (failed()) {
+  <p class="alert alert--error">Impossible de charger les enquêtes.</p>
+}
+
+@if (cases(); as list) {
+  <div class="grid grid--2">
+    @for (c of list; track c.id) {
+      <a class="card card--link" [routerLink]="['/enquetes', c.id]">
+        <span class="badge" [attr.data-difficulty]="c.difficulty">{{ c.difficulty }}</span>
+        <h3>{{ c.title }}</h3>
+        <p>{{ c.summary }}</p>
+        <p class="meta">
+          ⏱ ~{{ c.estimatedMinutes }} min · 👥
+          {{ c.minPlayers === c.maxPlayers ? c.minPlayers : c.minPlayers + '–' + c.maxPlayers }}
+          joueur{{ c.maxPlayers > 1 ? 's' : '' }}
+        </p>
+      </a>
+    } @empty {
+      <p class="muted">Aucune enquête pour ce niveau.</p>
+    }
+  </div>
+} @else {
+  <p class="muted">Chargement des dossiers…</p>
+}

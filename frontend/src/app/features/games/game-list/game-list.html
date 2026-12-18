@@ -1,0 +1,52 @@
+<header class="page-header">
+  <h1>Mes parties</h1>
+</header>
+
+<section class="card join">
+  <h3>Rejoindre une enquête en coopération</h3>
+  <form class="join__form" (ngSubmit)="join()">
+    <input
+      name="code"
+      [ngModel]="code()"
+      (ngModelChange)="code.set($event)"
+      placeholder="CODE"
+      maxlength="6"
+      autocomplete="off"
+      aria-label="Code de la partie"
+    />
+    <button type="submit" class="btn btn--primary" [disabled]="joining()">Rejoindre</button>
+  </form>
+  @if (joinError(); as message) {
+    <p class="alert alert--error">{{ message }}</p>
+  }
+</section>
+
+@if (games.hasValue()) {
+  <div class="grid grid--2">
+    @for (g of games.value(); track g.id) {
+      <a class="card card--link" [routerLink]="['/parties', g.id]">
+        <span class="badge" [attr.data-difficulty]="g.caseFile.difficulty">{{
+          g.caseFile.difficulty
+        }}</span>
+        <h3>{{ g.caseFile.title }}</h3>
+        <p class="meta">
+          {{
+            g.mode === 'solo'
+              ? '🕵️ Solo'
+              : '🤝 Coop · ' + g.players.length + '/' + g.caseFile.maxPlayers
+          }}
+          · {{ statusLabels[g.status] }} · {{ g.createdAt | date: 'dd/MM/yyyy HH:mm' }}
+        </p>
+      </a>
+    } @empty {
+      <p class="muted">
+        Aucune partie pour l'instant. <a routerLink="/enquetes">Choisissez une enquête</a> pour
+        commencer.
+      </p>
+    }
+  </div>
+} @else if (games.error()) {
+  <p class="alert alert--error">Impossible de charger vos parties.</p>
+} @else {
+  <p class="muted">Chargement…</p>
+}
