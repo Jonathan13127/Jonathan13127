@@ -71,6 +71,8 @@ export class MapView {
   private startMarker?: Marker;
   private destMarker?: Marker;
   private favoriteMarkers: Marker[] = [];
+  /** A view asked for before the map finished loading, applied once it has. */
+  private pendingView?: { center: LonLat; zoom: number };
 
   constructor() {
     afterNextRender(() => this.init());
@@ -118,7 +120,11 @@ export class MapView {
   });
 
   flyTo(lonLat: LonLat, zoom = 15): void {
-    this.map?.flyTo({ center: lonLat, zoom: Math.max(zoom, this.map.getZoom()), speed: 1.4 });
+    if (!this.map) {
+      this.pendingView = { center: lonLat, zoom };
+      return;
+    }
+    this.map.flyTo({ center: lonLat, zoom: Math.max(zoom, this.map.getZoom()), speed: 1.4 });
   }
 
   protected zoomBy(delta: number): void {
@@ -165,6 +171,7 @@ export class MapView {
         'label-road',
       );
       this.map = map;
+      if (this.pendingView) map.jumpTo(this.pendingView);
       this.ready.set(true);
     });
   }
