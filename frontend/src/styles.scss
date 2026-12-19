@@ -754,3 +754,11 @@ select {
   margin: 0;
   max-width: 60ch;
 }
+
+.status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: flex-start;
+  justify-content: flex-end;
+}

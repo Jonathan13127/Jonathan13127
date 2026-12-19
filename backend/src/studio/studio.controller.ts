@@ -33,8 +33,8 @@ export class StudioController {
   }
 
   @Post('cases')
-  create(@Body() dto: CreateCaseDto) {
-    return this.studio.create(dto);
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateCaseDto) {
+    return this.studio.create(dto, user.role);
   }
 
   @Get('cases/:id')
@@ -55,8 +55,12 @@ export class StudioController {
   }
 
   @Patch('cases/:id')
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateCaseDto) {
-    return this.studio.update(id, dto);
+  update(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateCaseDto,
+  ) {
+    return this.studio.update(id, dto, user.role);
   }
 
   @Delete('cases/:id')

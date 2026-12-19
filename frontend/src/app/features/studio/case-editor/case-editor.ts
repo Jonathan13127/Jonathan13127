@@ -1,13 +1,63 @@
-import { Component, inject, input, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { errorMessage } from '../../../core/api/error-message';
 import { StudioService } from '../../../core/api/studio.service';
-import { ALLOWED_MIME_TYPES, AssetView, CaseInput, StudioCaseDetail } from '@enquetes/shared';
+import { AuthService } from '../../../core/auth/auth.service';
+import {
+  ALLOWED_MIME_TYPES,
+  AssetView,
+  CaseInput,
+  CaseStatus,
+  Role,
+  StudioCaseDetail,
+} from '@enquetes/shared';
 import { AssetViewer } from '../../../shared/asset-viewer/asset-viewer';
 import { CaseFields } from '../case-fields';
 import { createCaseForm } from '../case-form';
+
+/** Bouton d'un changement de statut proposé à l'utilisateur. */
+interface StatusAction {
+  to: CaseStatus;
+  label: string;
+  primary?: boolean;
+  /** Message de confirmation avant l'envoi. */
+  confirm?: string;
+  /** Demande un motif, conservé dans l'historique. */
+  askComment?: boolean;
+}
+
+/** Libellé de chaque transition, selon le statut de départ et d'arrivée. */
+function statusAction(from: CaseStatus, to: CaseStatus, role: Role | null): StatusAction {
+  switch (`${from}>${to}`) {
+    case 'EnEcriture>EnRelecture':
+      return { to, label: 'Soumettre à relecture', primary: true };
+    case 'EnRelecture>EnEcriture':
+      // Le scénariste retire sa propre demande ; un relecteur la refuse avec un motif.
+      return role === Role.Scenarist
+        ? {
+            to,
+            label: 'Annuler la demande de relecture',
+            confirm: 'Annuler la demande de relecture et repasser le dossier en écriture ?',
+          }
+        : { to, label: 'Renvoyer en écriture', askComment: true };
+    case 'EnRelecture>Inactive':
+      return { to, label: 'Approuver', primary: true };
+    case 'Inactive>Active':
+      return { to, label: 'Publier', primary: true };
+    case 'Active>Inactive':
+      return { to, label: 'Retirer du catalogue' };
+    case 'Inactive>EnEcriture':
+      return {
+        to,
+        label: 'Rouvrir en écriture',
+        confirm: 'Rouvrir le dossier ? Les parties encore ouvertes seront abandonnées.',
+      };
+    default:
+      return { to, label: to };
+  }
+}
 
 /** Navigateurs qui ne donnent pas de type MIME aux fichiers Markdown. */
 const EXTENSION_TYPES: Record<string, string> = { md: 'text/markdown', markdown: 'text/markdown' };
@@ -21,6 +71,7 @@ export class CaseEditor implements OnInit {
   private readonly studio = inject(StudioService);
   private readonly router = inject(Router);
   private readonly fb = inject(NonNullableFormBuilder);
+  private readonly auth = inject(AuthService);
 
   /** Paramètre de route `:id`. */
   readonly id = input.required<string>();
@@ -31,6 +82,13 @@ export class CaseEditor implements OnInit {
   protected readonly saving = signal(false);
 
   protected readonly caseForm = createCaseForm();
+
+  /** Changements de statut permis à l'utilisateur (calculés par le serveur). */
+  protected readonly statusActions = computed(() => {
+    const d = this.detail();
+    if (!d) return [];
+    return (d.allowedTransitions ?? []).map((to) => statusAction(d.status, to, this.auth.role()));
+  });
 
   /** L'énigme : texte du dossier et question unique posée aux joueurs. */
   protected readonly puzzleForm = this.fb.group({
@@ -61,6 +119,20 @@ export class CaseEditor implements OnInit {
     this.call(this.studio.update(this.id(), this.caseForm.getRawValue()), (d) => {
       this.setDetail(d);
       this.notice.set('Informations enregistrées.');
+    });
+  }
+
+  changeStatus(action: StatusAction): void {
+    if (action.confirm && !confirm(action.confirm)) return;
+    let comment: string | undefined;
+    if (action.askComment) {
+      const answer = prompt('Motif (facultatif), conservé dans l’historique :');
+      if (answer === null) return;
+      comment = answer.trim() || undefined;
+    }
+    this.call(this.studio.changeStatus(this.id(), action.to, comment), (d) => {
+      this.setDetail(d);
+      this.notice.set(`Dossier « ${d.statusLabel} ».`);
     });
   }
 

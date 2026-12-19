@@ -132,6 +132,43 @@ describe('API (e2e)', () => {
       await as('scenar').get('/admin/users').expect(403);
     });
 
+    it('le scénariste annule sa demande de relecture pour modifier le dossier', async () => {
+      const created = await as('scenar')
+        .post('/studio/cases', {
+          title: 'Le Phare',
+          summary: 'Le gardien du phare a disparu.',
+          difficulty: 'facile',
+          minPlayers: 1,
+          maxPlayers: 1,
+          estimatedMinutes: 10,
+          question: 'Où est le gardien ?',
+          acceptedAnswers: ['Dans la cave'],
+        })
+        .expect(201);
+      const id: string = created.body.id;
+
+      const submitted = await as('scenar')
+        .post(`/studio/cases/${id}/status`, { status: 'EnRelecture' })
+        .expect(200);
+      expect(submitted.body.allowedTransitions).toEqual(['EnEcriture']);
+      await as('scenar')
+        .patch(`/studio/cases/${id}`, { hint: 'Descendez' })
+        .expect(409);
+
+      const withdrawn = await as('scenar')
+        .post(`/studio/cases/${id}/status`, { status: 'EnEcriture' })
+        .expect(200);
+      expect(withdrawn.body.status).toBe('EnEcriture');
+      const edited = await as('scenar')
+        .patch(`/studio/cases/${id}`, { hint: 'Descendez' })
+        .expect(200);
+      expect(edited.body).toMatchObject({
+        hint: 'Descendez',
+        allowedTransitions: ['EnRelecture'],
+      });
+      await as('scenar').del(`/studio/cases/${id}`).expect(204);
+    });
+
     it("l'éditeur écrit, soumet et relit, mais ne publie pas", async () => {
       await as('edith').get('/studio/cases').expect(403);
       await as('admin')
@@ -151,8 +188,7 @@ describe('API (e2e)', () => {
         })
         .expect(201);
       const id: string = created.body.id;
-      const draft = await as('edith').get(`/studio/cases/${id}`).expect(200);
-      expect(draft.body.allowedTransitions).toEqual(['EnRelecture']);
+      expect(created.body.allowedTransitions).toEqual(['EnRelecture']);
 
       await as('edith')
         .post(`/studio/cases/${id}/status`, { status: 'EnRelecture' })

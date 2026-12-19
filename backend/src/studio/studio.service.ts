@@ -96,7 +96,7 @@ export class StudioService {
     };
   }
 
-  async create(dto: CreateCaseDto) {
+  async create(dto: CreateCaseDto, role?: Role) {
     assertPlayers(dto.minPlayers, dto.maxPlayers);
     const slug = await this.uniqueSlug(dto.title);
     const caseFile = await this.dataSource.transaction(async (em) => {
@@ -128,10 +128,10 @@ export class StudioService {
       );
       return created;
     });
-    return this.get(caseFile.id);
+    return this.get(caseFile.id, role);
   }
 
-  async update(id: string, dto: UpdateCaseDto) {
+  async update(id: string, dto: UpdateCaseDto, role?: Role) {
     const caseFile = await this.findEditableCase(id);
     assertPlayers(
       dto.minPlayers ?? caseFile.minPlayers,
@@ -162,7 +162,7 @@ export class StudioService {
         await this.recordUpdate(em, caseFile, CaseChange.Info, { changes });
       });
     }
-    return this.get(id);
+    return this.get(id, role);
   }
 
   /**

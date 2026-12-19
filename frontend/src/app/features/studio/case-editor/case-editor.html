@@ -10,16 +10,34 @@
         {{ d.assets.length }} média{{ d.assets.length > 1 ? 's' : '' }}
       </p>
     </div>
-    @if (d.status === 'EnEcriture' || d.status === 'Inactive') {
-      <button type="button" class="btn btn--ghost btn--danger" (click)="deleteCase()">
-        Supprimer
-      </button>
-    }
+    <div class="status-actions">
+      @for (action of statusActions(); track action.to) {
+        <button
+          type="button"
+          class="btn"
+          [class.btn--primary]="action.primary"
+          [class.btn--ghost]="!action.primary"
+          [disabled]="saving()"
+          (click)="changeStatus(action)"
+        >
+          {{ action.label }}
+        </button>
+      }
+      @if (d.status === 'EnEcriture' || d.status === 'Inactive') {
+        <button type="button" class="btn btn--ghost btn--danger" (click)="deleteCase()">
+          Supprimer
+        </button>
+      }
+    </div>
   </header>
 
   @if (d.status === 'EnEcriture') {
     <p class="alert alert--info">
       En cours d'écriture : soumettez le dossier à relecture pour qu'il soit publié.
+    </p>
+  } @else if (d.status === 'EnRelecture') {
+    <p class="alert alert--info">
+      En attente de relecture : le contenu est figé. Annulez la demande pour le modifier.
     </p>
   } @else {
     <p class="alert alert--info">
