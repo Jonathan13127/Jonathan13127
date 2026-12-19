@@ -50,7 +50,7 @@ export class Admin {
   /** Publie ou retire une enquête déjà relue (statut actif ↔ inactif). */
   toggleCase(c: StudioCase): void {
     this.error.set(null);
-    this.studioApi.changeStatus(c.id, c.status === 'active' ? 'inactive' : 'active').subscribe({
+    this.studioApi.changeStatus(c.id, c.status === 'Active' ? 'Inactive' : 'Active').subscribe({
       next: ({ status, statusLabel }) =>
         this.cases.update((list) =>
           list?.map((x) => (x.id === c.id ? { ...x, status, statusLabel } : x)),

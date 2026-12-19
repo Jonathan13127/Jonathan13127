@@ -140,7 +140,7 @@ export interface Dashboard {
 // ---------- Studio ----------
 
 /** Cycle de vie d'un dossier (voir CASE_TRANSITIONS côté API). */
-export type CaseStatus = 'enEcriture' | 'enRelecture' | 'active' | 'inactive';
+export type CaseStatus = 'EnEcriture' | 'EnRelecture' | 'Active' | 'Inactive';
 
 export interface StudioCase {
   id: string;

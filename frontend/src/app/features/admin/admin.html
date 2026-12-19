@@ -93,13 +93,13 @@
               <td>{{ c.stepCount }}</td>
               <td>{{ c.assetCount }}</td>
               <td>
-                @if (c.status === 'active' || c.status === 'inactive') {
+                @if (c.status === 'Active' || c.status === 'Inactive') {
                   <button
                     type="button"
                     class="toggle"
                     role="switch"
-                    [attr.aria-checked]="c.status === 'active'"
-                    [class.toggle--on]="c.status === 'active'"
+                    [attr.aria-checked]="c.status === 'Active'"
+                    [class.toggle--on]="c.status === 'Active'"
                     (click)="toggleCase(c)"
                   >
                     {{ c.statusLabel }}

@@ -149,7 +149,7 @@ describe('API (e2e)', () => {
       caseId = created.body.id;
       expect(created.body).toMatchObject({
         slug: 'le-chat-noir',
-        status: 'enEcriture',
+        status: 'EnEcriture',
       });
 
       await as('scenar')
@@ -228,10 +228,10 @@ describe('API (e2e)', () => {
 
       // Pas de publication directe depuis l'écriture.
       await as('admin')
-        .post(`/studio/cases/${caseId}/status`, { status: 'active' })
+        .post(`/studio/cases/${caseId}/status`, { status: 'Active' })
         .expect(409);
       await as('scenar')
-        .post(`/studio/cases/${caseId}/status`, { status: 'enRelecture' })
+        .post(`/studio/cases/${caseId}/status`, { status: 'EnRelecture' })
         .expect(200);
 
       // En relecture, le contenu est figé et reste invisible des joueurs.
@@ -240,28 +240,28 @@ describe('API (e2e)', () => {
         .expect(409);
       await as('alice').get(`/cases/${caseId}`).expect(404);
       await as('scenar')
-        .post(`/studio/cases/${caseId}/status`, { status: 'active' })
+        .post(`/studio/cases/${caseId}/status`, { status: 'Active' })
         .expect(403);
 
       const rejected = await as('relec')
         .post(`/studio/cases/${caseId}/status`, {
-          status: 'enEcriture',
+          status: 'EnEcriture',
           comment: "L'indice de l'étape 1 est trop vague",
         })
         .expect(200);
-      expect(rejected.body.status).toBe('enEcriture');
+      expect(rejected.body.status).toBe('EnEcriture');
 
       await as('scenar')
         .patch(`/studio/steps/${stepIds[0]}`, { hint: 'Regardez le tapis' })
         .expect(200);
       await as('scenar')
-        .post(`/studio/cases/${caseId}/status`, { status: 'enRelecture' })
+        .post(`/studio/cases/${caseId}/status`, { status: 'EnRelecture' })
         .expect(200);
       const approved = await as('relec')
-        .post(`/studio/cases/${caseId}/status`, { status: 'active' })
+        .post(`/studio/cases/${caseId}/status`, { status: 'Active' })
         .expect(200);
       expect(approved.body).toMatchObject({
-        status: 'active',
+        status: 'Active',
         allowedTransitions: [],
       });
 
@@ -349,10 +349,10 @@ describe('API (e2e)', () => {
 
       await as('scenar').del(`/studio/cases/${caseId}`).expect(409);
       await as('relec')
-        .post(`/studio/cases/${caseId}/status`, { status: 'inactive' })
+        .post(`/studio/cases/${caseId}/status`, { status: 'Inactive' })
         .expect(403);
       await as('admin')
-        .post(`/studio/cases/${caseId}/status`, { status: 'inactive' })
+        .post(`/studio/cases/${caseId}/status`, { status: 'Inactive' })
         .expect(200);
       const list = await as('alice').get('/cases').expect(200);
       expect(
@@ -362,7 +362,7 @@ describe('API (e2e)', () => {
       await as('bob').get(`/games/${open.body.id}/dossier`).expect(200);
 
       await as('scenar')
-        .post(`/studio/cases/${caseId}/status`, { status: 'enEcriture' })
+        .post(`/studio/cases/${caseId}/status`, { status: 'EnEcriture' })
         .expect(200);
       const closed = await as('bob').get(`/games/${open.body.id}`).expect(200);
       expect(closed.body.status).toBe('abandonnee');
@@ -395,7 +395,7 @@ describe('API (e2e)', () => {
       const chronological = [...items].reverse();
       expect(chronological[0]).toMatchObject({
         actor: { id: ids.scenar, name: 'scenar' },
-        details: { status: 'enEcriture' },
+        details: { status: 'EnEcriture' },
       });
       expect(chronological[3].details).toMatchObject({
         action: 'media.ajout',
@@ -406,8 +406,8 @@ describe('API (e2e)', () => {
       expect(chronological[5]).toMatchObject({
         actor: { id: ids.relec },
         details: {
-          from: 'enRelecture',
-          to: 'enEcriture',
+          from: 'EnRelecture',
+          to: 'EnEcriture',
           comment: "L'indice de l'étape 1 est trop vague",
         },
       });
@@ -416,8 +416,8 @@ describe('API (e2e)', () => {
         changes: { hint: { from: 'Cherchez bien', to: 'Regardez le tapis' } },
       });
       expect(chronological[10].details).toMatchObject({
-        from: 'inactive',
-        to: 'enEcriture',
+        from: 'Inactive',
+        to: 'EnEcriture',
         gamesAbandoned: 1,
       });
       for (const item of items) {

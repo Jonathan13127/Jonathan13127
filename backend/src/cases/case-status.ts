@@ -3,13 +3,13 @@ import { Role } from '../users/role.js';
 /** Cycle de vie d'un dossier (enquête). */
 export enum CaseStatus {
   /** Le scénariste écrit : seul état où le contenu est modifiable. */
-  Draft = 'enEcriture',
+  Draft = 'EnEcriture',
   /** Soumis : un relecteur l'approuve (activation) ou le renvoie en écriture. */
-  InReview = 'enRelecture',
+  InReview = 'EnRelecture',
   /** Publié : visible et jouable par les joueurs. */
-  Active = 'active',
+  Active = 'Active',
   /** Retiré du catalogue ; les parties déjà lancées continuent. */
-  Inactive = 'inactive',
+  Inactive = 'Inactive',
 }
 
 export const CASE_STATUS_LABELS: Record<CaseStatus, string> = {
