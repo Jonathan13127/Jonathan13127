@@ -7,7 +7,8 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomInt } from 'node:crypto';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
+import { AuditService } from '../audit/audit.service.js';
 import { isAcceptedAnswer } from '../cases/answers.js';
 import { CasesService } from '../cases/cases.service.js';
 import { hasQuestion } from '../cases/serializers.js';
@@ -20,6 +21,8 @@ import { GameEventsBus } from './game-events.bus.js';
 import { GameSession } from './game-session.entity.js';
 import {
   type AnswerResult,
+  AuditEvent,
+  computeScore,
   type Dashboard,
   DIFFICULTIES,
   type Difficulty,
@@ -31,6 +34,8 @@ import {
   type GameView,
   type HintResult,
   MAX_PLAYERS,
+  type PlayerScores,
+  type ScoreEntry,
 } from '@enquetes/shared';
 
 // Sans caractères ambigus (0/O, 1/I).
@@ -44,6 +49,8 @@ export class GamesService {
     private readonly cases: CasesService,
     private readonly settings: SettingsService,
     private readonly events: GameEventsBus,
+    private readonly audit: AuditService,
+    private readonly dataSource: DataSource,
   ) {}
 
   async create(user: AuthUser, dto: CreateGameDto) {
@@ -205,21 +212,59 @@ export class GamesService {
       return { correct: false, game: await this.findOneForUser(id, userId) };
     }
 
-    // Mise à jour conditionnelle : un seul joueur résout l'enquête en cas de réponses simultanées.
-    const result = await this.games
-      .createQueryBuilder()
-      .update(GameSession)
-      .set({
-        status: GameStatus.Solved,
-        completedAt: new Date(),
-        solvedById: userId,
-      })
-      .where('id = :id AND status = :status', {
-        id,
-        status: GameStatus.InProgress,
-      })
-      .execute();
-    if (!result.affected) {
+    const completedAt = new Date();
+    const solved = await this.dataSource.transaction(async (em) => {
+      // Mise à jour conditionnelle : un seul joueur résout l'enquête en cas de réponses simultanées.
+      const result = await em
+        .createQueryBuilder()
+        .update(GameSession)
+        .set({ status: GameStatus.Solved, completedAt, solvedById: userId })
+        .where('id = :id AND status = :status', {
+          id,
+          status: GameStatus.InProgress,
+        })
+        .execute();
+      if (!result.affected) return false;
+
+      // Points de chaque joueur, figés sur la partie et tracés dans l'audit.
+      const c = game.caseFile;
+      const elapsedMs =
+        completedAt.getTime() - (game.startedAt ?? completedAt).getTime();
+      const points: Record<string, number> = {};
+      for (const player of game.players) {
+        const answerer = player.id === userId;
+        const score = computeScore({
+          difficulty: c.difficulty,
+          estimatedMinutes: c.estimatedMinutes,
+          elapsedMinutes: elapsedMs / 60_000,
+          mode: game.mode,
+          answerer,
+        });
+        points[player.id] = score.points;
+        await this.audit.record(
+          {
+            event: AuditEvent.PointsAwarded,
+            targetId: player.id,
+            targetLabel: player.displayName,
+            details: {
+              gameId: id,
+              caseId: c.id,
+              caseTitle: c.title,
+              mode: game.mode,
+              difficulty: c.difficulty,
+              estimatedMinutes: c.estimatedMinutes,
+              elapsedMinutes: Math.round(elapsedMs / 6_000) / 10,
+              answerer,
+              ...score,
+            },
+          },
+          em,
+        );
+      }
+      await em.update(GameSession, { id }, { points });
+      return true;
+    });
+    if (!solved) {
       throw new ConflictException(
         "L'enquête a déjà été résolue par un coéquipier",
       );
@@ -248,6 +293,7 @@ export class GamesService {
     const finished = games.filter((g) => !active.includes(g)).slice(0, 10);
 
     return {
+      scores: await this.scores(userId),
       stats: {
         gamesPlayed: games.filter((g) => g.status !== GameStatus.Lobby).length,
         gamesSolved: solved.length,
@@ -265,6 +311,34 @@ export class GamesService {
       active: active.map((g) => this.view(g, userId)),
       history: finished.map((g) => this.view(g, userId)),
     };
+  }
+
+  /**
+   * Scores solo et coop du joueur, recalculés depuis le journal d'audit
+   * (source unique de l'historique des points).
+   */
+  async scores(userId: string): Promise<PlayerScores> {
+    const logs = await this.audit.listFor(AuditEvent.PointsAwarded, userId);
+    const history = logs.map((log): ScoreEntry => {
+      const d = log.details ?? {};
+      return {
+        at: log.occurredAt.toISOString(),
+        gameId: String(d.gameId),
+        caseId: String(d.caseId),
+        caseTitle: String(d.caseTitle),
+        mode: d.mode as GameMode,
+        difficulty: d.difficulty as Difficulty,
+        points: Number(d.points),
+        answerer: d.answerer === true,
+        elapsedMinutes: Number(d.elapsedMinutes),
+        estimatedMinutes: Number(d.estimatedMinutes),
+      };
+    });
+    const sum = (mode: GameMode) =>
+      history.filter((h) => h.mode === mode).reduce((t, h) => t + h.points, 0);
+    const solo = sum(GameMode.Solo);
+    const coop = sum(GameMode.Coop);
+    return { solo, coop, total: solo + coop, history };
   }
 
   // ---------- Utilitaires ----------
@@ -341,6 +415,7 @@ export class GamesService {
       hintUsed: game.hintUsed,
       wrongAttempts: game.wrongAttempts,
       solvedBy: game.solvedBy ? toPlayerSummary(game.solvedBy) : null,
+      myPoints: game.points?.[userId] ?? null,
       caseFile: {
         id: c.id,
         title: c.title,

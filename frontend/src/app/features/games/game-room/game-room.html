@@ -110,6 +110,9 @@
             Réponse : <strong>{{ solution }}</strong>.
           }
         </p>
+        @if (g.myPoints !== null) {
+          <p class="points points--lg">+{{ g.myPoints }} pts</p>
+        }
       </section>
     }
     @case ('abandonnee') {

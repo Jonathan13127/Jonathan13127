@@ -14,6 +14,12 @@
 @if (data.hasValue()) {
   @let d = data.value();
   <section class="stats">
+    <div class="stat stat--score">
+      <strong>{{ d.scores.solo }}</strong><span>points solo</span>
+    </div>
+    <div class="stat stat--score">
+      <strong>{{ d.scores.coop }}</strong><span>points coop</span>
+    </div>
     <div class="stat">
       <strong>{{ d.stats.gamesSolved }}</strong><span>parties résolues</span>
     </div>
@@ -66,7 +72,44 @@
         </p>
       }
 
-      <h2>Historique</h2>
+      <header class="page-header">
+        <h2>Historique des points</h2>
+        <div class="chips" role="tablist" aria-label="Filtrer l'historique des points">
+          @for (tab of scoreTabs; track tab.mode) {
+            <button
+              type="button"
+              role="tab"
+              class="chip"
+              [class.chip--active]="scoreMode() === tab.mode"
+              [attr.aria-selected]="scoreMode() === tab.mode"
+              (click)="scoreMode.set(tab.mode)"
+            >
+              {{ tab.label }}
+            </button>
+          }
+        </div>
+      </header>
+      @if (scoreHistory().length) {
+        <ul class="card score-list">
+          @for (h of scoreHistory(); track h.gameId) {
+            <li>
+              <a [routerLink]="['/parties', h.gameId]">{{ h.caseTitle }}</a>
+              <span class="muted">
+                {{ h.mode === 'solo' ? '🕵️ solo' : '🤝 coop' }} · {{ h.at | date: 'dd/MM/yyyy' }} ·
+                {{ h.elapsedMinutes }} min / {{ h.estimatedMinutes }} estimées
+                @if (h.answerer && h.mode === 'coop') {
+                  · 🔎 bonne réponse
+                }
+              </span>
+              <strong class="points">+{{ h.points }} pts</strong>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">Résolvez une enquête pour gagner vos premiers points.</p>
+      }
+
+      <h2>Historique des parties</h2>
       @for (g of d.history; track g.id) {
         <a class="card card--link game-row" [routerLink]="['/parties', g.id]">
           <div>

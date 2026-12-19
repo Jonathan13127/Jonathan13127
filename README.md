@@ -18,6 +18,30 @@ question** posée par le scénariste.
 - Une fois l'affaire résolue, la partie indique qui l'a résolue (`solvedBy`) et montre la
   réponse de référence (la première réponse acceptée).
 
+## Points
+
+Chaque joueur a un score **solo** et un score **coop**, crédités quand une enquête est
+résolue (rien en cas d'abandon). Barème dans `shared/src/scoring.ts` (`computeScore`) :
+
+1. **Base selon la difficulté** : facile 100, moyen 200, difficile 300, expert 400.
+2. **Facteur temps** selon le ratio temps passé / durée estimée de l'enquête :
+   100 % jusqu'au tiers de la durée estimée, puis linéaire jusqu'à 50 % à la durée
+   estimée, puis jusqu'à 10 % à trois fois la durée estimée ; jamais moins de 10 %.
+3. **Coop** : chaque joueur reçoit 50 % des points solo ; celui qui envoie la bonne
+   réponse gagne 50 % de plus.
+
+| Exemple | Solo | Coop (coéquipier) | Coop (auteur de la réponse) |
+| --- | --- | --- | --- |
+| Facile, 30 min estimées, résolue en 10 min | 100 | 50 | 75 |
+| Facile, 30 min estimées, résolue en 30 min | 50 | 25 | 38 |
+| Difficile, 4 h estimées, résolue en 1 h | 300 | 150 | 225 |
+
+Le temps court du lancement de la partie à la bonne réponse. Les points sont calculés
+dans la même transaction que la résolution : figés sur la partie (`game_sessions.points`)
+et tracés dans l'audit, une entrée `compte.points` par joueur, avec le détail du calcul.
+Les scores et l'historique solo/coop du joueur sont recalculés depuis ce journal
+(`GET /me/scores`, et `scores` dans `GET /me/dashboard`).
+
 ## Structure
 
 ```
@@ -147,6 +171,7 @@ Le module `audit` (`backend/src/audit`) tient un journal **en ajout seul** (tabl
 | Suppression de dossier | `dossier.suppression` |
 | Création de compte | `compte.creation` |
 | Changement de rôle (`from`, `to`) | `compte.changement_role` |
+| Points gagnés (cible : le joueur ; détail du calcul) | `compte.points` |
 | Suppression de compte | `compte.suppression` |
 | Changement de paramètre global (`from`, `to` ; `targetId` = clé) | `parametre.modification` |
 
@@ -211,7 +236,8 @@ Routes (préfixe `/api`, JWT requis sauf inscription et connexion) :
 - **Catalogue** : `GET /cases?difficulty=` · `GET /cases/:id`
 - **Parties** : `POST /games` · `GET /games` · `GET /games/:id` · `POST /games/join` ·
   `POST /games/:id/start` · `POST /games/:id/abandon` · `GET /games/:id/dossier` ·
-  `GET /games/:id/hint` · `POST /games/:id/answer` (`{ answer }`) · `GET /me/dashboard`
+  `GET /games/:id/hint` · `POST /games/:id/answer` (`{ answer }`) · `GET /me/dashboard` ·
+  `GET /me/scores`
 - **Studio** : `GET|POST /studio/cases` · `GET|PATCH|DELETE /studio/cases/:id`
   (infos, `briefing`, `question`, `acceptedAnswers`, `hint`) ·
   `POST /studio/cases/:id/status` (`{ status, comment? }`) ·

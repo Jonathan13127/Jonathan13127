@@ -315,9 +315,14 @@ describe('API (e2e)', () => {
       const right = await as('alice')
         .post(`/games/${gameId}/answer`, { answer: 'MME IRMA !' })
         .expect(200);
+      // Résolue en quelques secondes : 100 % des 100 pts d'une enquête facile.
       expect(right.body).toMatchObject({
         correct: true,
-        game: { status: 'resolue', solvedBy: { displayName: 'alice' } },
+        game: {
+          status: 'resolue',
+          solvedBy: { displayName: 'alice' },
+          myPoints: 100,
+        },
       });
       await as('alice')
         .post(`/games/${gameId}/answer`, { answer: 'Irma' })
@@ -338,6 +343,21 @@ describe('API (e2e)', () => {
         casesSolved: 1,
         solvedByMe: 1,
         solvedByDifficulty: { facile: 1 },
+      });
+      expect(res.body.scores).toMatchObject({
+        solo: 100,
+        coop: 0,
+        total: 100,
+        history: [
+          {
+            caseTitle: 'Le Chat Noir',
+            mode: 'solo',
+            difficulty: 'facile',
+            points: 100,
+            answerer: true,
+            estimatedMinutes: 15,
+          },
+        ],
       });
       expect(res.body.history).toHaveLength(1);
       expect(res.body.active).toHaveLength(0);
@@ -589,7 +609,42 @@ describe('API (e2e)', () => {
       expect(view.body).toMatchObject({
         status: 'resolue',
         solvedBy: { displayName: 'carol' },
+        // Enquête moyenne (200 pts) : moitié en coop, +50 % pour qui répond.
+        myPoints: 100,
       });
+
+      const carol = await as('carol').get('/me/scores').expect(200);
+      expect(carol.body).toMatchObject({ solo: 0, coop: 150, total: 150 });
+      const dave = await as('dave').get('/me/scores').expect(200);
+      expect(dave.body).toMatchObject({ coop: 100 });
+      expect(dave.body.history[0]).toMatchObject({
+        gameId: id,
+        mode: 'coop',
+        answerer: false,
+        points: 100,
+      });
+
+      // Chaque gain est tracé dans l'audit, une entrée par joueur.
+      const audit = await as('admin')
+        .get(`/audit?event=compte.points&targetId=${ids.carol}`)
+        .expect(200);
+      expect(audit.body.items[0]).toMatchObject({
+        targetType: 'compte',
+        targetLabel: 'carol',
+        actor: { id: ids.carol },
+        details: {
+          gameId: id,
+          answerer: true,
+          basePoints: 200,
+          timeFactor: 1,
+          modeFactor: 0.5,
+          answererFactor: 1.5,
+          points: 150,
+        },
+      });
+      await as('carol')
+        .get(`/audit?event=compte.points&targetId=${ids.carol}`)
+        .expect(403);
     });
   });
   describe('paramètres coop (global puis par enquête)', () => {

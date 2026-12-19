@@ -106,6 +106,14 @@ export class AuditService implements OnModuleInit {
     return log;
   }
 
+  /** Entrées d'un événement pour une cible, des plus récentes aux plus anciennes. */
+  listFor(event: AuditEvent, targetId: string): Promise<AuditLog[]> {
+    return this.logs.find({
+      where: { event, targetId },
+      order: { id: 'DESC' },
+    });
+  }
+
   /**
    * Recherche dans le journal, du plus récent au plus ancien. Hors admin,
    * seuls les événements de dossier sont visibles.

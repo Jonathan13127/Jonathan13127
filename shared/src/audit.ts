@@ -7,6 +7,8 @@ export const AuditEvent = {
   AccountCreated: 'compte.creation',
   RoleChanged: 'compte.changement_role',
   AccountDeleted: 'compte.suppression',
+  /** Points gagnés par un joueur à la résolution d'une enquête (cible : le joueur). */
+  PointsAwarded: 'compte.points',
   SettingChanged: 'parametre.modification',
 } as const;
 export type AuditEvent = (typeof AuditEvent)[keyof typeof AuditEvent];
@@ -29,6 +31,7 @@ export const AUDIT_EVENT_LABELS: Record<AuditEvent, string> = {
   [AuditEvent.AccountCreated]: 'Création de compte',
   [AuditEvent.RoleChanged]: 'Changement de rôle',
   [AuditEvent.AccountDeleted]: 'Suppression de compte',
+  [AuditEvent.PointsAwarded]: 'Points gagnés',
   [AuditEvent.SettingChanged]: 'Changement de paramètre',
 };
 

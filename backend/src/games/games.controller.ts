@@ -22,6 +22,12 @@ export class GamesController {
     return this.games.dashboard(user.id);
   }
 
+  /** Scores solo et coop, avec tout l'historique des points. */
+  @Get('me/scores')
+  scores(@CurrentUser() user: AuthUser) {
+    return this.games.scores(user.id);
+  }
+
   @Post('games')
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateGameDto) {
     return this.games.create(user, dto);

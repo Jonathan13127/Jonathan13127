@@ -402,6 +402,48 @@ select {
 }
 
 /* Tableau de bord */
+.stat--score {
+  border-color: var(--accent);
+}
+
+.score-list {
+  list-style: none;
+  padding: 0.5rem 1.2rem;
+
+  li {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.1rem 1rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--border);
+
+    &:last-child {
+      border-bottom: none;
+    }
+
+    span {
+      grid-column: 1;
+      font-size: 0.85rem;
+    }
+  }
+
+  .points {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+}
+
+.points {
+  color: var(--accent);
+  font-family: var(--font-title);
+}
+
+.points--lg {
+  font-size: 2rem;
+  margin: 0.5rem 0 0;
+}
+
 .stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));

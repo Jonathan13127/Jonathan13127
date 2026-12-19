@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -7,7 +7,10 @@ import { errorMessage } from '../../core/api/error-message';
 import { GamesService } from '../../core/api/games.service';
 import { SettingsService } from '../../core/api/settings.service';
 import { AuthService } from '../../core/auth/auth.service';
-import { DIFFICULTIES, GAME_STATUS_LABELS, ROLE_LABELS } from '@enquetes/shared';
+import { DIFFICULTIES, GAME_STATUS_LABELS, GameMode, ROLE_LABELS } from '@enquetes/shared';
+
+/** Lignes d'historique des points affichées. */
+const SCORE_HISTORY_SIZE = 15;
 
 @Component({
   selector: 'app-dashboard',
@@ -26,6 +29,19 @@ export class Dashboard {
   private readonly settingsApi = inject(SettingsService);
   /** Coop éteinte pour toute l'app : on masque « Rejoindre une partie ». */
   protected readonly settings = rxResource({ stream: () => this.settingsApi.get() });
+
+  protected readonly scoreTabs: { mode: GameMode | 'all'; label: string }[] = [
+    { mode: 'all', label: 'Tout' },
+    { mode: 'solo', label: 'Solo' },
+    { mode: 'coop', label: 'Coop' },
+  ];
+  /** Filtre de l'historique des points : tout, solo ou coop. */
+  protected readonly scoreMode = signal<GameMode | 'all'>('all');
+  protected readonly scoreHistory = computed(() => {
+    const mode = this.scoreMode();
+    const history = this.data.value()?.scores.history ?? [];
+    return history.filter((h) => mode === 'all' || h.mode === mode).slice(0, SCORE_HISTORY_SIZE);
+  });
 
   protected readonly code = signal('');
   protected readonly joining = signal(false);

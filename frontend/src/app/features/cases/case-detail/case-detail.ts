@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { CasesService } from '../../../core/api/cases.service';
 import { errorMessage } from '../../../core/api/error-message';
 import { GamesService } from '../../../core/api/games.service';
-import { GameMode } from '@enquetes/shared';
+import { GameMode, maxPoints } from '@enquetes/shared';
 
 @Component({
   selector: 'app-case-detail',
@@ -24,6 +24,7 @@ export class CaseDetail {
     stream: ({ params: id }) => this.casesApi.get(id),
   });
 
+  protected readonly maxPoints = maxPoints;
   protected readonly starting = signal<GameMode | null>(null);
   protected readonly error = signal<string | null>(null);
 

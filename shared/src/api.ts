@@ -115,6 +115,8 @@ export interface GameView {
   wrongAttempts: number;
   /** Joueur qui a trouvé la bonne réponse (partie résolue). */
   solvedBy: PlayerSummary | null;
+  /** Points gagnés par l'utilisateur courant dans cette partie (partie résolue). */
+  myPoints: number | null;
   caseFile: {
     id: string;
     title: string;
@@ -164,8 +166,32 @@ export interface DashboardStats {
   solvedByDifficulty: Record<Difficulty, number>;
 }
 
+/** Ligne d'historique des points, tirée du journal d'audit. */
+export interface ScoreEntry {
+  at: IsoDate;
+  gameId: string;
+  caseId: string;
+  caseTitle: string;
+  mode: GameMode;
+  difficulty: Difficulty;
+  points: number;
+  /** Ce joueur a envoyé la bonne réponse. */
+  answerer: boolean;
+  elapsedMinutes: number;
+  estimatedMinutes: number;
+}
+
+export interface PlayerScores {
+  solo: number;
+  coop: number;
+  total: number;
+  /** Plus récentes d'abord. */
+  history: ScoreEntry[];
+}
+
 export interface Dashboard {
   stats: DashboardStats;
+  scores: PlayerScores;
   active: GameView[];
   history: GameView[];
 }

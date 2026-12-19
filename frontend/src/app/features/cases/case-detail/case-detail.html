@@ -12,6 +12,17 @@
     <p class="meta">
       ⏱ ~{{ c.estimatedMinutes }} min · 👥 {{ c.minPlayers }} à {{ c.maxPlayers }} joueurs
     </p>
+    @let pts = maxPoints(c.difficulty);
+    <p class="meta">
+      🏆 Jusqu'à {{ pts.solo }} pts en solo
+      @if (c.coopAvailable) {
+        · {{ pts.coop }} pts par joueur en coop ({{ pts.coopAnswerer }} pour qui donne la réponse)
+      }
+      — le maximum si l'affaire est résolue en moins d'un tiers du temps estimé (~{{
+        (c.estimatedMinutes / 3).toFixed(0)
+      }}
+      min), puis dégressif.
+    </p>
 
     @if (error(); as message) {
       <p class="alert alert--error">{{ message }}</p>

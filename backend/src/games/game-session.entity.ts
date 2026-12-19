@@ -59,6 +59,13 @@ export class GameSession {
   @Column({ type: 'varchar', nullable: true })
   solvedById: string | null;
 
+  /**
+   * Points gagnés par joueur (id → points), figés à la résolution. Le détail
+   * du calcul est dans le journal d'audit (événement compte.points).
+   */
+  @Column({ type: 'simple-json', nullable: true })
+  points: Record<string, number> | null;
+
   @Column({ type: 'datetime', nullable: true })
   startedAt: Date | null;
 
