@@ -35,7 +35,7 @@
             {{ starting() === 'solo' ? 'Ouverture…' : 'Enquêter en solo' }}
           </button>
         }
-        @if (c.maxPlayers >= 2) {
+        @if (c.coopAvailable) {
           <button
             type="button"
             class="btn btn--ghost"
@@ -50,6 +50,15 @@
           </button>
         }
       </div>
+      @if (!c.coopAvailable && c.maxPlayers >= 2) {
+        <p class="muted">
+          Le mode coop est désactivé
+          {{ c.coopEnabled ? 'pour le moment' : 'pour cette enquête' }}.
+          @if (c.minPlayers > 1) {
+            Cette enquête se joue uniquement à plusieurs : elle n'est pas jouable actuellement.
+          }
+        </p>
+      }
     }
   </article>
 } @else if (caseFile.error()) {

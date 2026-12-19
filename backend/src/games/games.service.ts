@@ -12,9 +12,11 @@ import { isAcceptedAnswer } from '../cases/answers.js';
 import { CasesService } from '../cases/cases.service.js';
 import { toPlayerStep } from '../cases/serializers.js';
 import type { AuthUser } from '../auth/current-user.decorator.js';
+import { SettingsService } from '../settings/settings.service.js';
 import { toPlayerSummary, User } from '../users/user.entity.js';
 import { AnswerDto } from './dto/answer.dto.js';
 import { CreateGameDto } from './dto/create-game.dto.js';
+import { GameEventsBus } from './game-events.bus.js';
 import { GameSession } from './game-session.entity.js';
 import { GameStepProgress } from './game-step-progress.entity.js';
 import {
@@ -25,6 +27,8 @@ import {
   type Dossier,
   GameMode,
   GameStatus,
+  GameUpdateType,
+  type GameUpdate,
   type GameView,
   type HintResult,
   MAX_PLAYERS,
@@ -41,6 +45,8 @@ export class GamesService {
     @InjectRepository(GameStepProgress)
     private readonly progress: Repository<GameStepProgress>,
     private readonly cases: CasesService,
+    private readonly settings: SettingsService,
+    private readonly events: GameEventsBus,
   ) {}
 
   async create(user: AuthUser, dto: CreateGameDto) {
@@ -48,8 +54,11 @@ export class GamesService {
     if ((await this.cases.countSteps(caseFile.id)) === 0) {
       throw new BadRequestException("Cette enquête n'a pas encore d'étape");
     }
-    if (dto.mode === GameMode.Coop && caseFile.maxPlayers < 2) {
-      throw new BadRequestException("Cette enquête ne se joue qu'en solo");
+    if (dto.mode === GameMode.Coop) {
+      if (caseFile.maxPlayers < 2) {
+        throw new BadRequestException("Cette enquête ne se joue qu'en solo");
+      }
+      await this.assertCoopEnabled(caseFile);
     }
     if (dto.mode === GameMode.Solo && caseFile.minPlayers > 1) {
       throw new BadRequestException('Cette enquête se joue à plusieurs');
@@ -79,28 +88,31 @@ export class GamesService {
     return this.view(await this.findForPlayer(id, userId), userId);
   }
 
-  async join(code: string, userId: string) {
+  async join(code: string, user: AuthUser) {
     const game = await this.games.findOneBy({ joinCode: code.toUpperCase() });
     if (!game) throw new NotFoundException('Aucune partie avec ce code');
-    if (game.players.some((p) => p.id === userId))
-      return this.view(game, userId);
+    if (game.players.some((p) => p.id === user.id))
+      return this.view(game, user.id);
     if (game.status !== GameStatus.Lobby) {
       throw new BadRequestException('La partie a déjà commencé');
     }
+    await this.assertCoopEnabled(game.caseFile);
     if (game.players.length >= maxPlayers(game)) {
       throw new BadRequestException('La partie est complète');
     }
-    game.players.push({ id: userId } as User);
+    game.players.push({ id: user.id } as User);
     await this.games.save(game);
-    return this.findOneForUser(game.id, userId);
+    this.publish(game.id, GameUpdateType.PlayerJoined, user);
+    return this.findOneForUser(game.id, user.id);
   }
 
   /** L'hôte lance une partie coop quand l'équipe est prête. */
-  async start(id: string, userId: string) {
-    const game = await this.findForHost(id, userId);
+  async start(id: string, user: AuthUser) {
+    const game = await this.findForHost(id, user.id);
     if (game.status !== GameStatus.Lobby) {
       throw new BadRequestException('La partie a déjà commencé');
     }
+    await this.assertCoopEnabled(game.caseFile);
     if (game.players.length < game.caseFile.minPlayers) {
       throw new BadRequestException(
         `Il faut au moins ${game.caseFile.minPlayers} enquêteurs pour commencer`,
@@ -109,11 +121,12 @@ export class GamesService {
     game.status = GameStatus.InProgress;
     game.startedAt = new Date();
     await this.games.save(game);
-    return this.view(game, userId);
+    this.publish(game.id, GameUpdateType.Started, user);
+    return this.view(game, user.id);
   }
 
-  async abandon(id: string, userId: string) {
-    const game = await this.findForHost(id, userId);
+  async abandon(id: string, user: AuthUser) {
+    const game = await this.findForHost(id, user.id);
     if (
       game.status === GameStatus.Solved ||
       game.status === GameStatus.Abandoned
@@ -123,7 +136,8 @@ export class GamesService {
     game.status = GameStatus.Abandoned;
     game.completedAt = new Date();
     await this.games.save(game);
-    return this.view(game, userId);
+    this.publish(game.id, GameUpdateType.Abandoned, user);
+    return this.view(game, user.id);
   }
 
   /**
@@ -165,10 +179,10 @@ export class GamesService {
 
   async hint(
     id: string,
-    userId: string,
+    user: AuthUser,
     position: number,
   ): Promise<HintResult> {
-    const game = await this.findForPlayer(id, userId);
+    const game = await this.findForPlayer(id, user.id);
     const step = (await this.cases.stepsOf(game.caseFileId))[position];
     if (
       !step ||
@@ -182,6 +196,11 @@ export class GamesService {
       game.status === GameStatus.InProgress
     ) {
       await this.games.increment({ id }, 'hintsUsed', 1);
+      // L'équipe reçoit l'indice : personne n'a à le redemander (et à le recompter).
+      this.publish(id, GameUpdateType.HintUsed, user, {
+        position,
+        hint: step.hint,
+      });
     }
     return { hint: step.hint };
   }
@@ -189,9 +208,10 @@ export class GamesService {
   /** Propose une réponse pour l'étape en cours. */
   async answer(
     id: string,
-    userId: string,
+    user: AuthUser,
     dto: AnswerDto,
   ): Promise<AnswerResult> {
+    const userId = user.id;
     const game = await this.findForPlayer(id, userId);
     if (game.status !== GameStatus.InProgress) {
       throw new BadRequestException("La partie n'est pas en cours");
@@ -207,6 +227,10 @@ export class GamesService {
 
     if (!isAcceptedAnswer(dto.answer, step.acceptedAnswers)) {
       await this.games.increment({ id }, 'currentStepAttempts', 1);
+      this.publish(id, GameUpdateType.WrongAnswer, user, {
+        position: step.position,
+        answer: dto.answer.trim(),
+      });
       return { correct: false, game: await this.findOneForUser(id, userId) };
     }
 
@@ -242,6 +266,10 @@ export class GamesService {
         completedById: userId,
       }),
     );
+    this.publish(id, GameUpdateType.StepSolved, user, {
+      position: step.position,
+      finished,
+    });
     return { correct: true, game: await this.findOneForUser(id, userId) };
   }
 
@@ -285,6 +313,33 @@ export class GamesService {
   }
 
   // ---------- Utilitaires ----------
+
+  /** Coop : interrupteur global d'abord, puis celui de l'enquête. */
+  private async assertCoopEnabled(caseFile: { coopEnabled: boolean }) {
+    const settings = await this.settings.get();
+    if (!settings.coopEnabled) {
+      throw new ForbiddenException('Le mode coop est désactivé');
+    }
+    if (!caseFile.coopEnabled) {
+      throw new ForbiddenException(
+        'Le mode coop est désactivé pour cette enquête',
+      );
+    }
+  }
+
+  private publish(
+    gameId: string,
+    type: GameUpdateType,
+    user: AuthUser,
+    extra: Partial<GameUpdate> = {},
+  ) {
+    this.events.publish({
+      ...extra,
+      gameId,
+      type,
+      actor: { id: user.id, displayName: user.displayName },
+    });
+  }
 
   private gamesOf(userId: string): Promise<GameSession[]> {
     return this.games

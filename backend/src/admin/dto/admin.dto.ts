@@ -1,5 +1,15 @@
-import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
-import { Role, type SetRoleInput } from '@enquetes/shared';
+import {
+  IsBoolean,
+  IsEnum,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
+import {
+  type CaseSettingsInput,
+  Role,
+  type SetRoleInput,
+} from '@enquetes/shared';
 
 export class SetRoleDto implements SetRoleInput {
   @IsEnum(Role)
@@ -11,4 +21,10 @@ export class SearchUsersQuery {
   @IsString()
   @MaxLength(100)
   search?: string;
+}
+
+export class CaseSettingsDto implements CaseSettingsInput {
+  @IsOptional()
+  @IsBoolean()
+  coopEnabled?: boolean;
 }

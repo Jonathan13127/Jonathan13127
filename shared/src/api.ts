@@ -64,6 +64,10 @@ export interface CaseSummary {
   stepCount: number;
   /** Premium et l'utilisateur n'y a pas accès. */
   locked: boolean;
+  /** Coop autorisée pour cette enquête (réglage de l'enquête seul). */
+  coopEnabled: boolean;
+  /** Coop proposée : réglage global, réglage de l'enquête et 2 joueurs ou plus. */
+  coopAvailable: boolean;
 }
 
 // ---------- Étapes et médias ----------
@@ -251,6 +255,7 @@ export interface StudioCase {
   isPremium: boolean;
   status: CaseStatus;
   statusLabel: string;
+  coopEnabled: boolean;
   stepCount: number;
   assetCount: number;
   updatedAt: IsoDate;
@@ -261,6 +266,13 @@ export interface StudioCaseDetail extends StudioCase {
   allowedTransitions?: CaseStatus[];
   steps: StudioStep[];
   assets: AssetView[];
+}
+
+// ---------- Paramètres ----------
+
+/** Réglages d'une enquête, modifiables par un admin quel que soit son statut. */
+export interface CaseSettingsInput {
+  coopEnabled?: boolean;
 }
 
 // ---------- Historique ----------
@@ -292,7 +304,7 @@ export interface AuditEntryView {
   event: AuditEvent;
   eventLabel: string;
   targetType: AuditTargetType;
-  /** UUID du dossier, ou du compte pour les événements de compte. */
+  /** UUID du dossier ou du compte ; clé du paramètre pour un paramètre. */
   targetId: string;
   targetLabel: string | null;
   actor: AuditActorView;

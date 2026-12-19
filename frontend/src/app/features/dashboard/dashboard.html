@@ -85,25 +85,27 @@
     </div>
 
     <aside>
-      <section class="card">
-        <h3>Rejoindre une partie</h3>
-        <p class="muted">Saisissez le code reçu d'un coéquipier.</p>
-        <form class="join__form" (ngSubmit)="join()">
-          <input
-            name="code"
-            [ngModel]="code()"
-            (ngModelChange)="code.set($event)"
-            placeholder="CODE"
-            maxlength="6"
-            autocomplete="off"
-            aria-label="Code de la partie"
-          />
-          <button type="submit" class="btn btn--primary" [disabled]="joining()">Rejoindre</button>
-        </form>
-        @if (joinError(); as message) {
-          <p class="alert alert--error">{{ message }}</p>
-        }
-      </section>
+      @if (settings.value()?.coopEnabled !== false) {
+        <section class="card">
+          <h3>Rejoindre une partie</h3>
+          <p class="muted">Saisissez le code reçu d'un coéquipier.</p>
+          <form class="join__form" (ngSubmit)="join()">
+            <input
+              name="code"
+              [ngModel]="code()"
+              (ngModelChange)="code.set($event)"
+              placeholder="CODE"
+              maxlength="6"
+              autocomplete="off"
+              aria-label="Code de la partie"
+            />
+            <button type="submit" class="btn btn--primary" [disabled]="joining()">Rejoindre</button>
+          </form>
+          @if (joinError(); as message) {
+            <p class="alert alert--error">{{ message }}</p>
+          }
+        </section>
+      }
 
       <section class="card">
         <h3>Enquêtes bouclées par difficulté</h3>

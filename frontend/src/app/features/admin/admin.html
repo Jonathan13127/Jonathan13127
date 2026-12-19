@@ -19,6 +19,15 @@
     >
       Contenus
     </button>
+    <button
+      type="button"
+      role="tab"
+      class="chip"
+      [class.chip--active]="tab() === 'settings'"
+      (click)="showTab('settings')"
+    >
+      Paramètres
+    </button>
   </div>
 </header>
 
@@ -70,7 +79,38 @@
       </table>
     </div>
   }
+} @else if (tab() === 'settings') {
+  @if (settings.value(); as s) {
+    <section class="card settings">
+      <div class="setting">
+        <div>
+          <h3>Mode coop</h3>
+          <p class="muted">
+            Interrupteur général. Éteint, aucune enquête n'est jouable en coop, quel que soit son
+            réglage ; les parties déjà lancées continuent. Allumé, chaque enquête suit son propre
+            réglage (onglet Contenus).
+          </p>
+        </div>
+        <button
+          type="button"
+          class="toggle"
+          role="switch"
+          [attr.aria-checked]="s.coopEnabled"
+          [class.toggle--on]="s.coopEnabled"
+          (click)="toggleCoop(!s.coopEnabled)"
+        >
+          {{ s.coopEnabled ? 'Activé' : 'Désactivé' }}
+        </button>
+      </div>
+    </section>
+  }
 } @else {
+  @if (settings.value()?.coopEnabled === false) {
+    <p class="alert alert--info">
+      Le mode coop est désactivé pour toute l'application : les réglages coop ci-dessous sont sans
+      effet tant qu'il n'est pas réactivé (onglet Paramètres).
+    </p>
+  }
   @if (cases.hasValue()) {
     <div class="table-wrap">
       <table class="table">
@@ -80,6 +120,7 @@
             <th>Accès</th>
             <th>Étapes</th>
             <th>Médias</th>
+            <th>Coop</th>
             <th>Publication</th>
           </tr>
         </thead>
@@ -92,6 +133,27 @@
               <td>{{ c.isPremium ? '★ Premium' : 'Tous' }}</td>
               <td>{{ c.stepCount }}</td>
               <td>{{ c.assetCount }}</td>
+              <td>
+                @if (c.maxPlayers >= 2) {
+                  <button
+                    type="button"
+                    class="toggle"
+                    role="switch"
+                    [attr.aria-checked]="c.coopEnabled"
+                    [class.toggle--on]="c.coopEnabled"
+                    [attr.title]="
+                      settings.value()?.coopEnabled === false
+                        ? 'Sans effet : le mode coop est désactivé pour toute l’application'
+                        : null
+                    "
+                    (click)="toggleCaseCoop(c)"
+                  >
+                    {{ c.coopEnabled ? 'Activée' : 'Désactivée' }}
+                  </button>
+                } @else {
+                  <span class="muted">Solo</span>
+                }
+              </td>
               <td>
                 @if (c.status === 'Active' || c.status === 'Inactive') {
                   <button

@@ -22,8 +22,13 @@
   box-sizing: border-box;
 }
 
+html {
+  background: var(--bg);
+}
+
 body {
   margin: 0;
+  min-height: 100vh;
   background: radial-gradient(ellipse at top, #1b1a20 0%, var(--bg) 60%) fixed;
   color: var(--text);
   font-family: var(--font-body);
@@ -511,6 +516,39 @@ select {
   font-size: 0.85rem;
 }
 
+.player-chip--online {
+  border-color: var(--success);
+}
+
+.player-chip--online::before {
+  content: '●';
+  color: var(--success);
+  margin-right: 0.3rem;
+  font-size: 0.7rem;
+}
+
+.live {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.live--on {
+  color: var(--success);
+}
+
+.live--lost {
+  color: var(--danger);
+}
+
+.feed ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+
 .invite {
   display: flex;
   gap: 0.75rem;
@@ -691,4 +729,16 @@ select {
 .search {
   max-width: 360px;
   margin-bottom: 1rem;
+}
+
+.setting {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.setting p {
+  margin: 0;
+  max-width: 60ch;
 }

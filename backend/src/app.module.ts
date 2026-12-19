@@ -10,7 +10,9 @@ import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { JwtAuthGuard } from './auth/jwt-auth.guard.js';
 import { CasesModule } from './cases/cases.module.js';
+import { GameEventsModule } from './games/game-events.module.js';
 import { GamesModule } from './games/games.module.js';
+import { SettingsModule } from './settings/settings.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { StudioModule } from './studio/studio.module.js';
 import { UsersModule } from './users/users.module.js';
@@ -40,6 +42,8 @@ import { UsersModule } from './users/users.module.js';
     // Limite globale : 100 requêtes/min par IP ; plus stricte sur l'auth (voir AuthController).
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
     AuditModule,
+    SettingsModule,
+    GameEventsModule,
     StorageModule,
     UsersModule,
     AuthModule,

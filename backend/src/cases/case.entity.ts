@@ -44,6 +44,13 @@ export class CaseFile {
   @Column({ default: false })
   isPremium: boolean;
 
+  /**
+   * Coop autorisée pour cette enquête (réglage admin). Ne joue que si le
+   * paramètre global `coopEnabled` est actif : voir isCoopAvailable().
+   */
+  @Column({ default: true })
+  coopEnabled: boolean;
+
   /** Voir CASE_TRANSITIONS pour les changements autorisés. */
   @Column({ type: 'varchar', length: 16, default: CaseStatus.Draft })
   status: CaseStatus;

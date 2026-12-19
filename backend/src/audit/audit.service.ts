@@ -22,6 +22,7 @@ import {
   AuditTargetType,
   type Page,
   Role,
+  SETTING_KEYS,
   targetTypeOf,
 } from '@enquetes/shared';
 import { AuditActor, currentActor } from './audit-context.js';
@@ -30,7 +31,7 @@ import { AuditQuery } from './dto/audit-query.dto.js';
 
 export interface AuditEntry {
   event: AuditEvent;
-  /** UUID du dossier, ou du compte pour les événements de compte. */
+  /** UUID du dossier ou du compte ; clé du paramètre pour un paramètre. */
   targetId: string;
   /** Titre du dossier ou nom du compte, conservé même après suppression. */
   targetLabel?: string | null;
@@ -76,7 +77,12 @@ export class AuditService implements OnModuleInit {
         `Audit ${entry.event} : auteur inconnu (hors requête HTTP, utiliser runAs())`,
       );
     }
-    if (!isUUID(entry.targetId)) {
+    const targetType = targetTypeOf(entry.event);
+    const validTarget =
+      targetType === AuditTargetType.Setting
+        ? (SETTING_KEYS as string[]).includes(entry.targetId)
+        : isUUID(entry.targetId);
+    if (!validTarget) {
       throw new Error(`Audit ${entry.event} : identifiant cible invalide`);
     }
     const repo = manager ? manager.getRepository(AuditLog) : this.logs;
@@ -84,7 +90,7 @@ export class AuditService implements OnModuleInit {
       repo.create({
         occurredAt: new Date(),
         event: entry.event,
-        targetType: targetTypeOf(entry.event),
+        targetType,
         targetId: entry.targetId,
         targetLabel: entry.targetLabel ?? null,
         actorId: actor.id,
@@ -111,11 +117,11 @@ export class AuditService implements OnModuleInit {
     let targetType = query.targetType;
     if (viewerRole !== Role.Admin) {
       if (
-        targetType === AuditTargetType.Account ||
-        (query.event && targetTypeOf(query.event) === AuditTargetType.Account)
+        (targetType && targetType !== AuditTargetType.Case) ||
+        (query.event && targetTypeOf(query.event) !== AuditTargetType.Case)
       ) {
         throw new ForbiddenException(
-          "L'historique des comptes est réservé aux admins",
+          "L'historique des comptes et des paramètres est réservé aux admins",
         );
       }
       targetType = AuditTargetType.Case;

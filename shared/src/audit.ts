@@ -7,6 +7,7 @@ export const AuditEvent = {
   AccountCreated: 'compte.creation',
   RoleChanged: 'compte.changement_role',
   AccountDeleted: 'compte.suppression',
+  SettingChanged: 'parametre.modification',
 } as const;
 export type AuditEvent = (typeof AuditEvent)[keyof typeof AuditEvent];
 
@@ -14,6 +15,8 @@ export type AuditEvent = (typeof AuditEvent)[keyof typeof AuditEvent];
 export const AuditTargetType = {
   Case: 'dossier',
   Account: 'compte',
+  /** Paramètre global ; targetId est la clé du paramètre. */
+  Setting: 'parametre',
 } as const;
 export type AuditTargetType =
   (typeof AuditTargetType)[keyof typeof AuditTargetType];
@@ -26,12 +29,13 @@ export const AUDIT_EVENT_LABELS: Record<AuditEvent, string> = {
   [AuditEvent.AccountCreated]: 'Création de compte',
   [AuditEvent.RoleChanged]: 'Changement de rôle',
   [AuditEvent.AccountDeleted]: 'Suppression de compte',
+  [AuditEvent.SettingChanged]: 'Changement de paramètre',
 };
 
 export function targetTypeOf(event: AuditEvent): AuditTargetType {
-  return event.startsWith('dossier.')
-    ? AuditTargetType.Case
-    : AuditTargetType.Account;
+  if (event.startsWith('dossier.')) return AuditTargetType.Case;
+  if (event.startsWith('parametre.')) return AuditTargetType.Setting;
+  return AuditTargetType.Account;
 }
 
 /**
@@ -47,5 +51,7 @@ export const CaseChange = {
   AssetAdded: 'media.ajout',
   AssetUpdated: 'media.modification',
   AssetRemoved: 'media.suppression',
+  /** Réglage d'exploitation (ex. coop activée), modifiable par un admin. */
+  Settings: 'parametres',
 } as const;
 export type CaseChange = (typeof CaseChange)[keyof typeof CaseChange];

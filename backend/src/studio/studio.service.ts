@@ -15,10 +15,12 @@ import {
   AuditEvent,
   CASE_STATUS_LABELS,
   CASE_TRANSITIONS,
+  type CaseSettingsInput,
   CaseChange,
   CaseStatus,
   DELETABLE_STATUSES,
   GameStatus,
+  GameUpdateType,
   Role,
   type StudioCase,
   type StudioCaseDetail,
@@ -32,6 +34,7 @@ import { CaseStep } from '../cases/case-step.entity.js';
 import { CaseFile, caseStoragePrefix } from '../cases/case.entity.js';
 import { countByCase } from '../cases/cases.service.js';
 import { toAssetView, toStudioStep } from '../cases/serializers.js';
+import { GameEventsBus } from '../games/game-events.bus.js';
 import { GameSession } from '../games/game-session.entity.js';
 import { StorageService } from '../storage/storage.service.js';
 import { CreateCaseDto, UpdateCaseDto } from './dto/case.dto.js';
@@ -47,6 +50,7 @@ export class StudioService {
     private readonly storage: StorageService,
     private readonly dataSource: DataSource,
     private readonly audit: AuditService,
+    private readonly gameEvents: GameEventsBus,
   ) {}
 
   // ---------- Enquêtes ----------
@@ -185,21 +189,28 @@ export class StudioService {
       await this.assertPlayable(id);
     }
 
+    let closedGames: string[] = [];
     await this.dataSource.transaction(async (em) => {
       const details: AuditDetails = { from, to };
       if (comment?.trim()) details.comment = comment.trim();
       if (to === CaseStatus.Draft && from === CaseStatus.Inactive) {
         // Le contenu va changer : on clôt les parties encore ouvertes.
-        const closed = await em
-          .createQueryBuilder()
-          .update(GameSession)
-          .set({ status: GameStatus.Abandoned, joinCode: null })
-          .where({
+        const open = await em.find(GameSession, {
+          select: { id: true },
+          where: {
             caseFileId: id,
             status: In([GameStatus.Lobby, GameStatus.InProgress]),
-          })
-          .execute();
-        if (closed.affected) details.gamesAbandoned = closed.affected;
+          },
+        });
+        closedGames = open.map((g) => g.id);
+        if (closedGames.length) {
+          await em.update(
+            GameSession,
+            { id: In(closedGames) },
+            { status: GameStatus.Abandoned, joinCode: null },
+          );
+          details.gamesAbandoned = closedGames.length;
+        }
       }
       caseFile.status = to;
       await em.save(caseFile);
@@ -213,7 +224,33 @@ export class StudioService {
         em,
       );
     });
+    for (const gameId of closedGames) {
+      this.gameEvents.publish({
+        gameId,
+        type: GameUpdateType.Closed,
+        actor: null,
+      });
+    }
     return this.get(id, role);
+  }
+
+  /**
+   * Réglages d'exploitation d'une enquête (admin), modifiables quel que soit
+   * son statut : ils ne touchent pas au contenu relu.
+   */
+  async updateSettings(id: string, dto: CaseSettingsInput) {
+    const caseFile = await this.findCase(id);
+    const changes = diffFields(caseFile, { coopEnabled: dto.coopEnabled });
+    if (Object.keys(changes).length > 0) {
+      for (const [field, { to }] of Object.entries(changes)) {
+        Object.assign(caseFile, { [field]: to });
+      }
+      await this.dataSource.transaction(async (em) => {
+        await em.save(caseFile);
+        await this.recordUpdate(em, caseFile, CaseChange.Settings, { changes });
+      });
+    }
+    return this.get(id);
   }
 
   async remove(id: string) {
@@ -590,6 +627,7 @@ function toStudioCaseSummary(
     isPremium: c.isPremium,
     status: c.status,
     statusLabel: CASE_STATUS_LABELS[c.status],
+    coopEnabled: c.coopEnabled,
     stepCount: c.stepCount ?? 0,
     assetCount: c.assetCount ?? 0,
     updatedAt: c.updatedAt.toISOString(),

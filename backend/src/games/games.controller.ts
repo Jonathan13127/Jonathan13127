@@ -36,7 +36,7 @@ export class GamesController {
   @Post('games/join')
   @HttpCode(200)
   join(@CurrentUser() user: AuthUser, @Body() dto: JoinGameDto) {
-    return this.games.join(dto.code, user.id);
+    return this.games.join(dto.code, user);
   }
 
   @Get('games/:id')
@@ -50,7 +50,7 @@ export class GamesController {
   @Post('games/:id/start')
   @HttpCode(200)
   start(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.games.start(id, user.id);
+    return this.games.start(id, user);
   }
 
   @Post('games/:id/abandon')
@@ -59,7 +59,7 @@ export class GamesController {
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.games.abandon(id, user.id);
+    return this.games.abandon(id, user);
   }
 
   @Get('games/:id/dossier')
@@ -76,7 +76,7 @@ export class GamesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('position', ParseIntPipe) position: number,
   ) {
-    return this.games.hint(id, user.id, position);
+    return this.games.hint(id, user, position);
   }
 
   @Post('games/:id/answer')
@@ -86,6 +86,6 @@ export class GamesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AnswerDto,
   ) {
-    return this.games.answer(id, user.id, dto);
+    return this.games.answer(id, user, dto);
   }
 }

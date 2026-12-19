@@ -66,6 +66,39 @@ fournit un admin, le compte par défaut n'est pas créé.
 
 En coop, seul l'hôte doit avoir accès à une enquête premium ; ses invités la jouent avec lui.
 
+## Paramètres (global puis par enquête)
+
+Un admin règle l'application à deux échelles :
+
+- **Global** (`app_settings`, `GET /settings`, `PATCH /admin/settings`) : `coopEnabled`,
+  interrupteur général du mode coop.
+- **Par enquête** (`PATCH /admin/cases/:id/settings`) : `coopEnabled` de l'enquête,
+  modifiable quel que soit son statut.
+
+La coop d'une enquête est proposée si **coop globale** et **coop de l'enquête** sont
+activées (et qu'elle se joue à 2 ou plus) : `isCoopAvailable()` dans
+`shared/src/settings.ts`. Coop globale éteinte : aucune enquête n'est jouable en coop,
+quel que soit son réglage. Sinon, création, arrivée d'un joueur et lancement d'une partie
+coop sont refusés (403) ; les parties déjà lancées continuent. Le catalogue expose
+`coopEnabled` (réglage de l'enquête) et `coopAvailable` (résultat). Chaque changement est
+journalisé. Nouveau paramètre global : l'ajouter à `AppSettings` et `DEFAULT_SETTINGS`.
+
+## Temps réel (coop)
+
+Socket.IO, namespace `/games` (`backend/src/games/games.gateway.ts`) :
+
+1. Connexion avec le JWT : `io('/games', { auth: { token } })` ; sans jeton valide, la
+   connexion est refusée (`connect_error`).
+2. `game:subscribe` `{ gameId }` : accepté seulement pour un joueur de la partie.
+3. Le serveur envoie `game:update` à chaque action d'un joueur (`PlayerJoined`, `Started`,
+   `WrongAnswer` avec la réponse proposée, `HintUsed` avec l'indice, `StepSolved`,
+   `Abandoned`, `Closed` quand le back-office ferme la partie) et `game:presence` (joueurs
+   connectés).
+
+Les actions passent toujours par l'API HTTP ; le socket prévient. Les services publient
+sur `GameEventsBus` sans connaître Socket.IO. Une seule instance d'API : à plusieurs,
+ajouter l'adaptateur Redis de Socket.IO.
+
 ## Cycle de vie d'un dossier
 
 Statuts : `EnEcriture` → `EnRelecture` → `Active` ⇄ `Inactive`. Les transitions et les
@@ -100,6 +133,7 @@ Le module `audit` (`backend/src/audit`) tient un journal **en ajout seul** (tabl
 | Création de compte | `compte.creation` |
 | Changement de rôle (`from`, `to`) | `compte.changement_role` |
 | Suppression de compte | `compte.suppression` |
+| Changement de paramètre global (`from`, `to` ; `targetId` = clé) | `parametre.modification` |
 
 Chaque ligne porte la date et l'heure, l'événement, l'UUID du dossier (ou du compte),
 l'auteur (id, nom, e-mail, rôle, copiés au moment T) et le détail des changements
@@ -150,10 +184,11 @@ ne publie plus d'images.
 | `users` | Utilisateurs et rôles |
 | `storage` | Client S3 : URL présignées, création du bucket et de sa règle CORS |
 | `cases` | Catalogue des enquêtes, étapes, médias ; enquêtes de démonstration |
-| `games` | Parties solo/coop, progression par étape, indices, tableau de bord |
+| `games` | Parties solo/coop, progression par étape, indices, tableau de bord, temps réel |
 | `studio` | Back-office des dossiers : édition, cycle de statut |
-| `audit` | Journal des actions sur les dossiers et les comptes |
-| `admin` | Rôles et suppression des comptes |
+| `audit` | Journal des actions sur les dossiers, les comptes et les paramètres |
+| `settings` | Paramètres globaux de l'application (ex. coop) |
+| `admin` | Rôles, suppression des comptes, réglages des enquêtes |
 
 Routes (préfixe `/api`, JWT requis sauf inscription et connexion) :
 
@@ -167,18 +202,24 @@ Routes (préfixe `/api`, JWT requis sauf inscription et connexion) :
   `POST /studio/cases/:id/steps` · `PUT /studio/cases/:id/steps/order` ·
   `PATCH|DELETE /studio/steps/:id` · `POST /studio/cases/:id/assets` ·
   `POST /studio/assets/:id/confirm` · `PATCH|DELETE /studio/assets/:id`
-- **Admin** : `GET /admin/users?search=` · `PATCH /admin/users/:id/role` · `DELETE /admin/users/:id`
+- **Admin** : `GET /admin/users?search=` · `PATCH /admin/users/:id/role` · `DELETE /admin/users/:id` ·
+  `PATCH /admin/cases/:id/settings` (`{ coopEnabled }`) · `PATCH /admin/settings` (`{ coopEnabled }`)
+- **Paramètres** : `GET /settings` (tout utilisateur connecté)
 - **Historique** : `GET /audit?targetId=&targetType=&event=&actorId=&from=&to=&limit=&offset=`
-  (admin, scénariste, relecteur ; les événements de compte sont réservés aux admins)
+  (admin, scénariste, relecteur ; événements de compte et de paramètre réservés aux admins)
+- **Temps réel** : Socket.IO `/games` (voir plus haut)
 
 ## Frontend (`frontend/src/app`)
 
-- `core/` : services API, modèles, `AuthService`, intercepteur JWT, gardes (connexion, rôles)
+- `core/` : services API, `AuthService`, intercepteur JWT, gardes (connexion, rôles),
+  `GameSocketService` (temps réel)
 - `shared/` : visionneuse de médias (image, vidéo, texte)
 - `features/` : accueil, connexion, inscription, tableau de bord, enquêtes, salle de partie,
   invitation (`/rejoindre/:code`), studio, administration
 
-En coop, la salle de partie se rafraîchit toutes les 4 s (pas encore de temps réel).
+En coop, la salle de partie suit la partie en direct : joueurs connectés, fil d'activité
+de l'équipe, indices partagés. En développement, `proxy.conf.json` relaie `/api` et
+`/socket.io` (WebSocket) vers le backend.
 
 ## Démarrer en local
 

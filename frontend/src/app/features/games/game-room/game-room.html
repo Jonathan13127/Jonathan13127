@@ -15,7 +15,12 @@
       </p>
       <p class="players-inline">
         @for (p of g.players; track p.id) {
-          <span class="player-chip"
+          <span
+            class="player-chip"
+            [class.player-chip--online]="g.mode === 'coop' && online().has(p.id)"
+            [attr.title]="
+              g.mode === 'coop' ? (online().has(p.id) ? 'Connecté' : 'Hors ligne') : null
+            "
             >{{ p.displayName }}
             @if (p.id === g.host.id) {
               ★
@@ -23,6 +28,17 @@
           </span>
         }
         <span class="muted">{{ g.players.length }}/{{ g.maxPlayers }}</span>
+        @switch (live()) {
+          @case ('on') {
+            <span class="live live--on">● En direct</span>
+          }
+          @case ('connecting') {
+            <span class="live">○ Connexion…</span>
+          }
+          @case ('lost') {
+            <span class="live live--lost">○ Reconnexion…</span>
+          }
+        }
       </p>
     </div>
     <div class="progress progress--lg">
@@ -33,6 +49,19 @@
 
   @if (actionError(); as message) {
     <p class="alert alert--error">{{ message }}</p>
+  }
+
+  @if (feed().length) {
+    <section class="card feed" aria-live="polite">
+      <h3>Activité de l'équipe</h3>
+      <ul>
+        @for (item of feed(); track item.id) {
+          <li>
+            <span class="muted">{{ item.at | date: 'HH:mm:ss' }}</span> {{ item.text }}
+          </li>
+        }
+      </ul>
+    </section>
   }
 
   @switch (g.status) {

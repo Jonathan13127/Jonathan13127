@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { errorMessage } from '../../core/api/error-message';
 import { GamesService } from '../../core/api/games.service';
+import { SettingsService } from '../../core/api/settings.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { DIFFICULTIES, GAME_STATUS_LABELS, ROLE_LABELS } from '@enquetes/shared';
 
@@ -22,6 +23,9 @@ export class Dashboard {
   protected readonly roleLabels = ROLE_LABELS;
   protected readonly difficulties = DIFFICULTIES;
   protected readonly data = rxResource({ stream: () => this.gamesApi.dashboard() });
+  private readonly settingsApi = inject(SettingsService);
+  /** Coop éteinte pour toute l'app : on masque « Rejoindre une partie ». */
+  protected readonly settings = rxResource({ stream: () => this.settingsApi.get() });
 
   protected readonly code = signal('');
   protected readonly joining = signal(false);

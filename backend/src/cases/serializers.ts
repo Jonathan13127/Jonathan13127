@@ -1,7 +1,9 @@
 import {
   type AssetView,
   canAccessPremium,
+  type AppSettings,
   type CaseSummary,
+  isCoopAvailable,
   type PlayerStep,
   Role,
   type StudioStep,
@@ -14,6 +16,7 @@ import { CaseFile } from './case.entity.js';
 export function toCaseSummary(
   c: CaseFile & { stepCount?: number },
   role: Role,
+  settings: AppSettings,
 ): CaseSummary {
   return {
     id: c.id,
@@ -28,6 +31,8 @@ export function toCaseSummary(
     stepCount: c.stepCount ?? c.steps?.length ?? 0,
     /** Premium mais l'utilisateur n'y a pas accès. */
     locked: c.isPremium && !canAccessPremium(role),
+    coopEnabled: c.coopEnabled,
+    coopAvailable: isCoopAvailable(settings, c),
   };
 }
 

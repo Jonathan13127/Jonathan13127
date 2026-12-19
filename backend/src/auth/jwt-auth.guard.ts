@@ -15,7 +15,7 @@ import { IS_PUBLIC_KEY } from './public.decorator.js';
 import { ROLES_KEY } from './roles.decorator.js';
 
 /**
- * Garde globale : vérifie le JWT puis recharge l'utilisateur en base, pour que
+ * Garde globale (HTTP) : vérifie le JWT puis recharge l'utilisateur en base, pour que
  * un changement de rôle par un admin s'applique immédiatement. Vérifie ensuite
  * les rôles exigés par @Roles().
  */
@@ -28,6 +28,8 @@ export class JwtAuthGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    // WebSocket : authentifié une fois à la connexion (voir GamesGateway).
+    if (context.getType() !== 'http') return true;
     const targets = [context.getHandler(), context.getClass()];
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets)) {
       return true;

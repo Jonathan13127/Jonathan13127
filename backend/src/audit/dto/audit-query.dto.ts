@@ -7,11 +7,13 @@ import {
   IsUUID,
   Max,
   Min,
+  ValidateIf,
 } from 'class-validator';
 import {
   AuditEvent,
   type AuditQueryInput,
   AuditTargetType,
+  SETTING_KEYS,
 } from '@enquetes/shared';
 
 export class AuditQuery implements AuditQueryInput {
@@ -19,8 +21,9 @@ export class AuditQuery implements AuditQueryInput {
   @IsEnum(AuditTargetType)
   targetType?: AuditTargetType;
 
-  /** UUID du dossier (ou du compte). */
+  /** UUID du dossier ou du compte, ou clé d'un paramètre. */
   @IsOptional()
+  @ValidateIf((q: AuditQuery) => !SETTING_KEYS.some((k) => k === q.targetId))
   @IsUUID()
   targetId?: string;
 

@@ -17,6 +17,7 @@ import {
   Role,
 } from '@enquetes/shared';
 import { AuditService } from '../audit/audit.service.js';
+import { SettingsService } from '../settings/settings.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { CaseAsset } from './case-asset.entity.js';
 import { CaseStep } from './case-step.entity.js';
@@ -33,6 +34,7 @@ export class CasesService implements OnModuleInit {
     private readonly storage: StorageService,
     private readonly audit: AuditService,
     private readonly dataSource: DataSource,
+    private readonly settings: SettingsService,
   ) {}
 
   /** Enquêtes de démonstration, publiées directement (auteur : système). */
@@ -80,10 +82,12 @@ export class CasesService implements OnModuleInit {
       this.steps,
       list.map((c) => c.id),
     );
+    const settings = await this.settings.get();
     return list.map((c) =>
       toCaseSummary(
         Object.assign(c, { stepCount: counts.get(c.id) ?? 0 }),
         role,
+        settings,
       ),
     );
   }
@@ -94,7 +98,11 @@ export class CasesService implements OnModuleInit {
       throw new NotFoundException('Enquête introuvable');
     }
     const stepCount = await this.countSteps(id);
-    return toCaseSummary(Object.assign(found, { stepCount }), role);
+    return toCaseSummary(
+      Object.assign(found, { stepCount }),
+      role,
+      await this.settings.get(),
+    );
   }
 
   /** Vérifie qu'une partie peut être lancée sur cette enquête par ce rôle. */

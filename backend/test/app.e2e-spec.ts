@@ -2,7 +2,15 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
-import type { AuditEntryView, Page } from '@enquetes/shared';
+import type {
+  AuditEntryView,
+  GamePresence,
+  GameUpdate,
+  Page,
+  SubscribeAck,
+} from '@enquetes/shared';
+import type { AddressInfo, Server } from 'node:net';
+import { io, type Socket } from 'socket.io-client';
 import { DataSource } from 'typeorm';
 import { AppModule } from './../src/app.module.js';
 import { StorageService } from './../src/storage/storage.service.js';
@@ -32,7 +40,8 @@ describe('API (e2e)', () => {
         transform: true,
       }),
     );
-    await app.init();
+    // Écoute sur un port libre : nécessaire au WebSocket.
+    await app.listen(0);
 
     for (const name of [
       'admin',
@@ -576,6 +585,275 @@ describe('API (e2e)', () => {
 
       const dossier = await as('alice').get(`/games/${id}/dossier`).expect(200);
       expect(dossier.body.steps[0].solvedBy.displayName).toBe('carol');
+    });
+  });
+  describe('paramètres coop (global puis par enquête)', () => {
+    let manorId: string;
+    let lobby: { id: string; joinCode: string };
+
+    it('lecture pour tous, écriture réservée aux admins', async () => {
+      const list = await as('erin').get('/cases').expect(200);
+      const manor = list.body.find(
+        (c: { slug: string }) => c.slug === 'meurtre-au-manoir',
+      );
+      manorId = manor.id;
+      expect(manor).toMatchObject({ coopEnabled: true, coopAvailable: true });
+      const musee = list.body.find(
+        (c: { slug: string }) => c.slug === 'le-vol-du-musee',
+      );
+      expect(musee.coopAvailable).toBe(true);
+
+      const settings = await as('erin').get('/settings').expect(200);
+      expect(settings.body).toEqual({ coopEnabled: true });
+      await as('erin')
+        .patch('/admin/settings', { coopEnabled: false })
+        .expect(403);
+      await as('admin')
+        .patch('/admin/settings', { coopEnabled: 'non' })
+        .expect(400);
+      await as('scenar')
+        .patch(`/admin/cases/${manorId}/settings`, { coopEnabled: false })
+        .expect(403);
+
+      const game = await as('erin')
+        .post('/games', { caseId: manorId, mode: 'coop' })
+        .expect(201);
+      lobby = game.body;
+    });
+
+    it('coop globale éteinte : aucune enquête en coop, le solo continue', async () => {
+      const off = await as('admin')
+        .patch('/admin/settings', { coopEnabled: false })
+        .expect(200);
+      expect(off.body).toEqual({ coopEnabled: false });
+
+      const list = await as('erin').get('/cases').expect(200);
+      for (const c of list.body as { coopAvailable: boolean }[]) {
+        expect(c.coopAvailable).toBe(false);
+      }
+      const refused = await as('erin')
+        .post('/games', { caseId: manorId, mode: 'coop' })
+        .expect(403);
+      expect(refused.body.message).toBe('Le mode coop est désactivé');
+      await as('dave')
+        .post('/games/join', { code: lobby.joinCode })
+        .expect(403);
+      await as('erin').post(`/games/${lobby.id}/start`).expect(403);
+      await as('erin')
+        .post('/games', { caseId: manorId, mode: 'solo' })
+        .expect(201);
+
+      // Le réglage de l'enquête ne suffit pas sans l'interrupteur global.
+      await as('admin')
+        .patch(`/admin/cases/${manorId}/settings`, { coopEnabled: true })
+        .expect(200);
+      await as('erin')
+        .post('/games', { caseId: manorId, mode: 'coop' })
+        .expect(403);
+
+      await as('admin')
+        .patch('/admin/settings', { coopEnabled: true })
+        .expect(200);
+    });
+
+    it('coop globale allumée : le réglage de l’enquête décide', async () => {
+      const off = await as('admin')
+        .patch(`/admin/cases/${manorId}/settings`, { coopEnabled: false })
+        .expect(200);
+      expect(off.body.coopEnabled).toBe(false);
+
+      const manor = await as('erin').get(`/cases/${manorId}`).expect(200);
+      expect(manor.body).toMatchObject({
+        coopEnabled: false,
+        coopAvailable: false,
+      });
+      const refused = await as('erin')
+        .post('/games', { caseId: manorId, mode: 'coop' })
+        .expect(403);
+      expect(refused.body.message).toBe(
+        'Le mode coop est désactivé pour cette enquête',
+      );
+      await as('dave')
+        .post('/games/join', { code: lobby.joinCode })
+        .expect(403);
+      // Les autres enquêtes restent jouables en coop.
+      const list = await as('erin').get('/cases').expect(200);
+      const musee = list.body.find(
+        (c: { slug: string }) => c.slug === 'le-vol-du-musee',
+      );
+      expect(musee.coopAvailable).toBe(true);
+
+      await as('admin')
+        .patch(`/admin/cases/${manorId}/settings`, { coopEnabled: true })
+        .expect(200);
+      await as('dave')
+        .post('/games/join', { code: lobby.joinCode })
+        .expect(200);
+    });
+
+    it('chaque changement est journalisé', async () => {
+      const global = await as('admin')
+        .get('/audit?targetType=parametre')
+        .expect(200);
+      expect(global.body.total).toBe(2);
+      expect(global.body.items[0]).toMatchObject({
+        event: 'parametre.modification',
+        targetType: 'parametre',
+        targetId: 'coopEnabled',
+        details: { from: false, to: true },
+        actor: { id: ids.admin },
+      });
+      await as('admin').get('/audit?targetId=coopEnabled').expect(200);
+      await as('relec').get('/audit?targetType=parametre').expect(403);
+      await as('relec').get('/audit?event=parametre.modification').expect(403);
+
+      const manor = await as('admin')
+        .get(`/audit?targetId=${manorId}&event=dossier.mise_a_jour`)
+        .expect(200);
+      expect(manor.body.items[0].details).toEqual({
+        action: 'parametres',
+        changes: { coopEnabled: { from: false, to: true } },
+      });
+      // Pas de doublon quand la valeur ne change pas.
+      await as('admin')
+        .patch('/admin/settings', { coopEnabled: true })
+        .expect(200);
+      const again = await as('admin').get('/audit?targetType=parametre');
+      expect(again.body.total).toBe(2);
+    });
+  });
+
+  describe('temps réel (WebSocket)', () => {
+    const sockets: Socket[] = [];
+    const url = () =>
+      `http://localhost:${((app.getHttpServer() as unknown as Server).address() as AddressInfo).port}/games`;
+
+    const connect = (token?: string) =>
+      new Promise<Socket>((resolve, reject) => {
+        const socket = io(url(), {
+          auth: token ? { token: token.replace('Bearer ', '') } : {},
+          transports: ['websocket'],
+          reconnection: false,
+        });
+        sockets.push(socket);
+        socket.once('connect', () => resolve(socket));
+        socket.once('connect_error', reject);
+      });
+
+    const subscribe = (socket: Socket, gameId: string) =>
+      socket.emitWithAck('game:subscribe', { gameId }) as Promise<SubscribeAck>;
+
+    const next = <T>(
+      socket: Socket,
+      event: string,
+      match: (payload: T) => boolean = () => true,
+    ) =>
+      new Promise<T>((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error(`${event} attendu`)),
+          2000,
+        );
+        const handler = (payload: T) => {
+          if (!match(payload)) return;
+          clearTimeout(timer);
+          socket.off(event, handler);
+          resolve(payload);
+        };
+        socket.on(event, handler);
+      });
+
+    afterAll(() => sockets.forEach((s) => s.disconnect()));
+
+    it('refuse une connexion sans jeton valide', async () => {
+      await expect(connect()).rejects.toThrow('Non authentifié');
+      await expect(connect('Bearer faux')).rejects.toThrow('Non authentifié');
+    });
+
+    it('les coéquipiers voient en direct arrivées, réponses, indices et étapes', async () => {
+      const list = await as('erin').get('/cases').expect(200);
+      const manor = list.body.find(
+        (c: { slug: string }) => c.slug === 'meurtre-au-manoir',
+      );
+      const game = await as('erin')
+        .post('/games', { caseId: manor.id, mode: 'coop' })
+        .expect(201);
+      const { id, joinCode } = game.body;
+
+      const erin = await connect(tokens.erin);
+      const carol = await connect(tokens.carol);
+      const presence = next<GamePresence>(erin, 'game:presence');
+      expect(await subscribe(erin, id)).toEqual({ ok: true });
+      expect((await presence).online).toEqual([ids.erin]);
+      // Pas joueur de la partie : abonnement refusé.
+      expect(await subscribe(carol, id)).toMatchObject({ ok: false });
+      expect(await subscribe(carol, 'pas-un-uuid')).toMatchObject({
+        ok: false,
+      });
+
+      const joined = next<GameUpdate>(erin, 'game:update');
+      await as('carol').post('/games/join', { code: joinCode }).expect(200);
+      expect(await joined).toMatchObject({
+        gameId: id,
+        type: 'PlayerJoined',
+        actor: { id: ids.carol, displayName: 'carol' },
+      });
+
+      const both = next<GamePresence>(
+        erin,
+        'game:presence',
+        (p) => p.online.length === 2,
+      );
+      expect(await subscribe(carol, id)).toEqual({ ok: true });
+      expect((await both).online.sort()).toEqual([ids.erin, ids.carol].sort());
+
+      const started = next<GameUpdate>(carol, 'game:update');
+      await as('erin').post(`/games/${id}/start`).expect(200);
+      expect(await started).toMatchObject({
+        type: 'Started',
+        actor: { id: ids.erin },
+      });
+
+      const wrong = next<GameUpdate>(erin, 'game:update');
+      await as('carol')
+        .post(`/games/${id}/answer`, { position: 0, answer: ' par la porte ' })
+        .expect(200);
+      expect(await wrong).toMatchObject({
+        type: 'WrongAnswer',
+        position: 0,
+        answer: 'par la porte',
+        actor: { id: ids.carol },
+      });
+
+      const hint = next<GameUpdate>(carol, 'game:update');
+      await as('erin').get(`/games/${id}/steps/0/hint`).expect(200);
+      expect(await hint).toMatchObject({
+        type: 'HintUsed',
+        position: 0,
+        hint: null,
+      });
+
+      const solved = next<GameUpdate>(erin, 'game:update');
+      await as('carol')
+        .post(`/games/${id}/answer`, { position: 0, answer: 'le lierre' })
+        .expect(200);
+      expect(await solved).toMatchObject({
+        type: 'StepSolved',
+        position: 0,
+        finished: false,
+        actor: { id: ids.carol },
+      });
+
+      const left = next<GamePresence>(
+        erin,
+        'game:presence',
+        (p) => p.online.length === 1,
+      );
+      carol.disconnect();
+      expect((await left).online).toEqual([ids.erin]);
+
+      const abandoned = next<GameUpdate>(erin, 'game:update');
+      await as('erin').post(`/games/${id}/abandon`).expect(200);
+      expect((await abandoned).type).toBe('Abandoned');
     });
   });
 });

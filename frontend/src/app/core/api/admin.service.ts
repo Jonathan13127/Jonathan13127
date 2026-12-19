@@ -1,7 +1,13 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { PublicUser, Role, SetRoleInput } from '@enquetes/shared';
+import {
+  CaseSettingsInput,
+  PublicUser,
+  Role,
+  SetRoleInput,
+  StudioCaseDetail,
+} from '@enquetes/shared';
 
 @Injectable({ providedIn: 'root' })
 export class AdminService {
@@ -16,5 +22,10 @@ export class AdminService {
     return this.http.patch<PublicUser>(`/api/admin/users/${userId}/role`, {
       role,
     } satisfies SetRoleInput);
+  }
+
+  /** Réglages d'une enquête (coop…), quel que soit son statut. */
+  caseSettings(caseId: string, settings: CaseSettingsInput): Observable<StudioCaseDetail> {
+    return this.http.patch<StudioCaseDetail>(`/api/admin/cases/${caseId}/settings`, settings);
   }
 }

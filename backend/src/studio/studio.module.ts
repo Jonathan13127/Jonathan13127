@@ -7,5 +7,6 @@ import { StudioService } from './studio.service.js';
   imports: [CasesModule],
   controllers: [StudioController],
   providers: [StudioService],
+  exports: [StudioService],
 })
 export class StudioModule {}
