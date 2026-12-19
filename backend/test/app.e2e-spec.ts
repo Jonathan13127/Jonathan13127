@@ -17,6 +17,7 @@ describe('API (e2e)', () => {
   beforeAll(async () => {
     process.env.DATABASE_PATH = ':memory:';
     process.env.ADMIN_EMAILS = 'admin@example.com';
+    process.env.DEFAULT_ADMIN_PASSWORD = 'admin-par-defaut-e2e';
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(StorageService)
       .useValue(storage)
@@ -489,6 +490,30 @@ describe('API (e2e)', () => {
         .get(`/audit?targetId=${ids.admin}`)
         .expect(200);
       expect(admin.body.items[0].details).toEqual({ role: 'admin' });
+    });
+
+    it('crée un admin par défaut au premier démarrage', async () => {
+      const login = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({
+          email: 'admin@enquetes.local',
+          password: 'admin-par-defaut-e2e',
+        })
+        .expect(200);
+      expect(login.body.user).toMatchObject({
+        displayName: 'Administrateur',
+        role: 'admin',
+      });
+
+      const history = await as('admin')
+        .get(`/audit?targetId=${login.body.user.id}`)
+        .expect(200);
+      expect(history.body.items).toHaveLength(1);
+      expect(history.body.items[0]).toMatchObject({
+        event: 'compte.creation',
+        details: { role: 'admin' },
+        actor: { id: null, name: 'Système' },
+      });
     });
   });
 

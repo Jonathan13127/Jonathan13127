@@ -46,7 +46,24 @@ frontend ; les deux l'importent (`import { CaseStatus } from '@enquetes/shared'`
 | `relecteur` | Lit les dossiers soumis, les approuve (publication) ou les renvoie en écriture avec un motif |
 | `admin` | Attribue les rôles, supprime des comptes, active ou désactive les enquêtes ; tous les droits du back-office |
 
-Le premier admin se déclare avec `ADMIN_EMAILS` (promu à l'inscription ou au démarrage).
+### Admin par défaut
+
+Au premier démarrage (installation locale ou premier déploiement), tant qu'aucun admin
+n'existe, l'API crée un compte admin :
+
+| Variable | Défaut | Rôle |
+|----------|--------|------|
+| `DEFAULT_ADMIN_EMAIL` | `admin@enquetes.local` | E-mail du compte ; vide pour désactiver |
+| `DEFAULT_ADMIN_PASSWORD` | généré | 12 caractères minimum ; absent, un mot de passe aléatoire est affiché **une seule fois** dans les logs |
+| `DEFAULT_ADMIN_NAME` | `Administrateur` | Pseudo |
+
+Si l'e-mail correspond à un compte existant, ce compte est promu admin et garde son mot
+de passe. Une fois un admin présent, plus rien n'est créé. La création est journalisée
+(`compte.creation`, auteur « Système »).
+
+`ADMIN_EMAILS` promeut aussi des comptes admin, à l'inscription ou au démarrage ; s'il
+fournit un admin, le compte par défaut n'est pas créé.
+
 En coop, seul l'hôte doit avoir accès à une enquête premium ; ses invités la jouent avec lui.
 
 ## Cycle de vie d'un dossier
@@ -177,7 +194,7 @@ npm install
 
 # API (http://localhost:3000)
 cd ../backend
-cp .env.example .env   # renseigner JWT_SECRET et ADMIN_EMAILS
+cp .env.example .env   # renseigner JWT_SECRET ; l'admin par défaut s'affiche dans les logs au 1er démarrage
 npm install
 npm run start:dev
 

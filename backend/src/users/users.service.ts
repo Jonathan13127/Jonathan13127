@@ -42,6 +42,10 @@ export class UsersService implements OnModuleInit {
     }
   }
 
+  hasAdmin(): Promise<boolean> {
+    return this.users.existsBy({ role: Role.Admin });
+  }
+
   findById(id: string): Promise<User | null> {
     return this.users.findOne({ where: { id } });
   }
@@ -59,12 +63,15 @@ export class UsersService implements OnModuleInit {
       .getOne();
   }
 
-  /** Crée le compte ; son auteur, dans le journal, est le nouvel inscrit. */
-  create(data: {
-    email: string;
-    displayName: string;
-    passwordHash: string;
-  }): Promise<User> {
+  /**
+   * Crée le compte. Sans `actor`, son auteur dans le journal est le nouvel
+   * inscrit lui-même. Sans `role`, il est admin s'il figure dans ADMIN_EMAILS,
+   * joueur sinon.
+   */
+  create(
+    data: { email: string; displayName: string; passwordHash: string },
+    options: { role?: Role; actor?: AuditActor } = {},
+  ): Promise<User> {
     const email = normalizeEmail(data.email);
     return this.dataSource.transaction(async (em) => {
       const user = await em.save(
@@ -72,7 +79,9 @@ export class UsersService implements OnModuleInit {
           ...data,
           email,
           displayName: data.displayName.trim(),
-          role: this.adminEmails.includes(email) ? Role.Admin : Role.User,
+          role:
+            options.role ??
+            (this.adminEmails.includes(email) ? Role.Admin : Role.User),
         }),
       );
       await this.audit.record(
@@ -81,7 +90,7 @@ export class UsersService implements OnModuleInit {
           targetId: user.id,
           targetLabel: user.displayName,
           details: { role: user.role },
-          actor: {
+          actor: options.actor ?? {
             id: user.id,
             name: user.displayName,
             email: user.email,
