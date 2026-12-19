@@ -1,17 +1,10 @@
-import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
+import { Component, inject, input, OnInit, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { errorMessage } from '../../../core/api/error-message';
 import { StudioService } from '../../../core/api/studio.service';
-import {
-  ALLOWED_MIME_TYPES,
-  AssetView,
-  StepInput,
-  StudioCaseDetail,
-  StudioStep,
-} from '@enquetes/shared';
+import { ALLOWED_MIME_TYPES, AssetView, CaseInput, StudioCaseDetail } from '@enquetes/shared';
 import { AssetViewer } from '../../../shared/asset-viewer/asset-viewer';
 import { CaseFields } from '../case-fields';
 import { createCaseForm } from '../case-form';
@@ -21,7 +14,7 @@ const EXTENSION_TYPES: Record<string, string> = { md: 'text/markdown', markdown:
 
 @Component({
   selector: 'app-case-editor',
-  imports: [RouterLink, ReactiveFormsModule, NgTemplateOutlet, CaseFields, AssetViewer],
+  imports: [RouterLink, ReactiveFormsModule, CaseFields, AssetViewer],
   templateUrl: './case-editor.html',
 })
 export class CaseEditor implements OnInit {
@@ -39,13 +32,11 @@ export class CaseEditor implements OnInit {
 
   protected readonly caseForm = createCaseForm();
 
-  /** Étape en cours d'édition : son id, 'new' pour un ajout, ou null. */
-  protected readonly editingStep = signal<string | null>(null);
-  protected readonly stepForm = this.fb.group({
-    title: ['', [Validators.required, Validators.maxLength(120)]],
-    briefing: ['', Validators.maxLength(10000)],
-    question: ['', [Validators.required, Validators.maxLength(500)]],
-    answers: ['', Validators.required],
+  /** L'énigme : texte du dossier et question unique posée aux joueurs. */
+  protected readonly puzzleForm = this.fb.group({
+    briefing: ['', Validators.maxLength(20000)],
+    question: ['', Validators.maxLength(500)],
+    answers: [''],
     hint: ['', Validators.maxLength(1000)],
   });
 
@@ -53,26 +44,8 @@ export class CaseEditor implements OnInit {
   protected readonly typeHelp = Object.values(ALLOWED_MIME_TYPES)
     .map((t) => `${t.label} (${formatSize(t.maxSize)})`)
     .join(', ');
-  protected readonly uploadTarget = signal<string>('');
   protected readonly uploadTitle = signal('');
   protected readonly uploadProgress = signal<number | null>(null);
-
-  protected readonly assetGroups = computed(() => {
-    const d = this.detail();
-    if (!d) return [];
-    return [
-      {
-        id: '',
-        label: 'Pièces communes (visibles dès le début)',
-        assets: d.assets.filter((a) => !a.stepId),
-      },
-      ...d.steps.map((s) => ({
-        id: s.id,
-        label: `Étape ${s.position + 1} — ${s.title}`,
-        assets: d.assets.filter((a) => a.stepId === s.id),
-      })),
-    ];
-  });
 
   ngOnInit(): void {
     this.load();
@@ -92,62 +65,31 @@ export class CaseEditor implements OnInit {
   }
 
   deleteCase(): void {
-    if (!confirm('Supprimer définitivement cette enquête, ses étapes et tous ses médias ?')) return;
+    if (!confirm('Supprimer définitivement cette enquête et tous ses médias ?')) return;
     this.call(this.studio.remove(this.id()), () => void this.router.navigateByUrl('/studio'));
   }
 
-  // ---------- Étapes ----------
+  // ---------- Énigme ----------
 
-  editStep(step: StudioStep | null): void {
-    this.editingStep.set(step?.id ?? 'new');
-    this.stepForm.reset({
-      title: step?.title ?? '',
-      briefing: step?.briefing ?? '',
-      question: step?.question ?? '',
-      answers: step?.acceptedAnswers.join('\n') ?? '',
-      hint: step?.hint ?? '',
-    });
-  }
-
-  saveStep(): void {
-    if (this.stepForm.invalid) {
-      this.stepForm.markAllAsTouched();
+  savePuzzle(): void {
+    if (this.puzzleForm.invalid) {
+      this.puzzleForm.markAllAsTouched();
       return;
     }
-    const v = this.stepForm.getRawValue();
-    const input: StepInput = {
-      title: v.title,
+    const v = this.puzzleForm.getRawValue();
+    const input: Partial<CaseInput> = {
       briefing: v.briefing,
-      question: v.question,
+      question: v.question.trim(),
       acceptedAnswers: v.answers
         .split('\n')
         .map((a) => a.trim())
         .filter(Boolean),
       hint: v.hint.trim() || null,
     };
-    const editing = this.editingStep();
-    const request =
-      editing === 'new'
-        ? this.studio.addStep(this.id(), input)
-        : this.studio.updateStep(editing!, input);
-    this.call(request, () => {
-      this.editingStep.set(null);
-      this.load();
+    this.call(this.studio.update(this.id(), input), (d) => {
+      this.setDetail(d);
+      this.notice.set('Énigme enregistrée.');
     });
-  }
-
-  deleteStep(step: StudioStep): void {
-    if (!confirm(`Supprimer l'étape « ${step.title} » et ses médias ?`)) return;
-    this.call(this.studio.removeStep(step.id), () => this.load());
-  }
-
-  move(step: StudioStep, delta: number): void {
-    const ids = this.detail()!.steps.map((s) => s.id);
-    const from = ids.indexOf(step.id);
-    const to = from + delta;
-    if (to < 0 || to >= ids.length) return;
-    [ids[from], ids[to]] = [ids[to], ids[from]];
-    this.call(this.studio.reorderSteps(this.id(), ids), (d) => this.setDetail(d));
   }
 
   // ---------- Médias ----------
@@ -171,28 +113,22 @@ export class CaseEditor implements OnInit {
     const typed = file.type ? file : new File([file], file.name, { type });
     this.error.set(null);
     this.uploadProgress.set(0);
-    this.studio
-      .upload(this.id(), typed, this.uploadTarget() || null, this.uploadTitle())
-      .subscribe({
-        next: (e) => {
-          if ('progress' in e) this.uploadProgress.set(e.progress);
-          else this.addAsset(e.asset);
-        },
-        error: (err: unknown) => {
-          this.uploadProgress.set(null);
-          this.error.set(errorMessage(err));
-          this.load();
-        },
-        complete: () => {
-          this.uploadProgress.set(null);
-          this.uploadTitle.set('');
-          input.value = '';
-        },
-      });
-  }
-
-  moveAsset(asset: AssetView, stepId: string): void {
-    this.call(this.studio.updateAsset(asset.id, { stepId: stepId || null }), () => this.load());
+    this.studio.upload(this.id(), typed, this.uploadTitle()).subscribe({
+      next: (e) => {
+        if ('progress' in e) this.uploadProgress.set(e.progress);
+        else this.addAsset(e.asset);
+      },
+      error: (err: unknown) => {
+        this.uploadProgress.set(null);
+        this.error.set(errorMessage(err));
+        this.load();
+      },
+      complete: () => {
+        this.uploadProgress.set(null);
+        this.uploadTitle.set('');
+        input.value = '';
+      },
+    });
   }
 
   deleteAsset(asset: AssetView): void {
@@ -219,6 +155,12 @@ export class CaseEditor implements OnInit {
       maxPlayers: d.maxPlayers,
       estimatedMinutes: d.estimatedMinutes,
       isPremium: d.isPremium,
+    });
+    this.puzzleForm.reset({
+      briefing: d.briefing,
+      question: d.question,
+      answers: d.acceptedAnswers.join('\n'),
+      hint: d.hint ?? '',
     });
   }
 

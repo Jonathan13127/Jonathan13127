@@ -10,7 +10,7 @@ import { randomInt } from 'node:crypto';
 import { Repository } from 'typeorm';
 import { isAcceptedAnswer } from '../cases/answers.js';
 import { CasesService } from '../cases/cases.service.js';
-import { toPlayerStep } from '../cases/serializers.js';
+import { hasQuestion } from '../cases/serializers.js';
 import type { AuthUser } from '../auth/current-user.decorator.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { toPlayerSummary, User } from '../users/user.entity.js';
@@ -18,7 +18,6 @@ import { AnswerDto } from './dto/answer.dto.js';
 import { CreateGameDto } from './dto/create-game.dto.js';
 import { GameEventsBus } from './game-events.bus.js';
 import { GameSession } from './game-session.entity.js';
-import { GameStepProgress } from './game-step-progress.entity.js';
 import {
   type AnswerResult,
   type Dashboard,
@@ -42,8 +41,6 @@ export class GamesService {
   constructor(
     @InjectRepository(GameSession)
     private readonly games: Repository<GameSession>,
-    @InjectRepository(GameStepProgress)
-    private readonly progress: Repository<GameStepProgress>,
     private readonly cases: CasesService,
     private readonly settings: SettingsService,
     private readonly events: GameEventsBus,
@@ -51,8 +48,8 @@ export class GamesService {
 
   async create(user: AuthUser, dto: CreateGameDto) {
     const caseFile = await this.cases.findPlayable(dto.caseId, user.role);
-    if ((await this.cases.countSteps(caseFile.id)) === 0) {
-      throw new BadRequestException("Cette enquête n'a pas encore d'étape");
+    if (!hasQuestion(caseFile)) {
+      throw new BadRequestException("Cette enquête n'a pas encore de question");
     }
     if (dto.mode === GameMode.Coop) {
       if (caseFile.maxPlayers < 2) {
@@ -81,7 +78,7 @@ export class GamesService {
 
   async findAllForUser(userId: string) {
     const games = await this.gamesOf(userId);
-    return Promise.all(games.map((g) => this.view(g, userId)));
+    return games.map((g) => this.view(g, userId));
   }
 
   async findOneForUser(id: string, userId: string) {
@@ -141,71 +138,50 @@ export class GamesService {
   }
 
   /**
-   * Le dossier tel que les joueurs le voient : étapes débloquées (sans les
-   * réponses), médias communs et médias des étapes débloquées.
+   * Le dossier tel que les joueurs le voient : tout le dossier et ses médias
+   * dès le lancement, la question, jamais les réponses acceptées.
    */
   async dossier(id: string, userId: string): Promise<Dossier> {
     const game = await this.findForPlayer(id, userId);
     if (game.status === GameStatus.Lobby) {
       throw new BadRequestException("La partie n'a pas encore commencé");
     }
-    const steps = await this.cases.stepsOf(game.caseFileId);
-    const unlocked =
-      game.status === GameStatus.Solved
-        ? steps
-        : steps.slice(0, game.currentStep + 1);
-    const done = await this.progress.find({
-      where: { gameId: id },
-      order: { position: 'ASC' },
-    });
-    const doneByPosition = new Map(done.map((p) => [p.position, p]));
-
+    const c = game.caseFile;
     return {
-      steps: unlocked.map((s) => {
-        const p = doneByPosition.get(s.position);
-        return {
-          ...toPlayerStep(s),
-          solved: !!p,
-          solvedBy: p?.completedBy ? toPlayerSummary(p.completedBy) : null,
-          solvedAt: p?.completedAt.toISOString() ?? null,
-        };
-      }),
-      assets: await this.cases.assetViews(
-        game.caseFileId,
-        unlocked.map((s) => s.id),
-      ),
+      briefing: c.briefing,
+      question: c.question,
+      hasHint: !!c.hint,
+      hint: game.hintUsed ? c.hint : null,
+      solution:
+        game.status === GameStatus.Solved
+          ? (c.acceptedAnswers[0] ?? null)
+          : null,
+      assets: await this.cases.assetViews(game.caseFileId),
     };
   }
 
-  async hint(
-    id: string,
-    user: AuthUser,
-    position: number,
-  ): Promise<HintResult> {
+  /** Indice de l'enquête : compté une seule fois et partagé avec l'équipe. */
+  async hint(id: string, user: AuthUser): Promise<HintResult> {
     const game = await this.findForPlayer(id, user.id);
-    const step = (await this.cases.stepsOf(game.caseFileId))[position];
-    if (
-      !step ||
-      position > game.currentStep ||
-      game.status === GameStatus.Lobby
-    ) {
-      throw new NotFoundException('Étape non débloquée');
+    if (game.status === GameStatus.Lobby) {
+      throw new BadRequestException("La partie n'a pas encore commencé");
     }
-    if (
-      position === game.currentStep &&
-      game.status === GameStatus.InProgress
-    ) {
-      await this.games.increment({ id }, 'hintsUsed', 1);
-      // L'équipe reçoit l'indice : personne n'a à le redemander (et à le recompter).
-      this.publish(id, GameUpdateType.HintUsed, user, {
-        position,
-        hint: step.hint,
-      });
+    const hint = game.caseFile.hint;
+    if (!hint) throw new NotFoundException("Cette enquête n'a pas d'indice");
+    if (game.status === GameStatus.InProgress && !game.hintUsed) {
+      // Conditionnel : deux demandes simultanées ne publient qu'une fois.
+      const result = await this.games.update(
+        { id, hintUsed: false },
+        { hintUsed: true },
+      );
+      if (result.affected) {
+        this.publish(id, GameUpdateType.HintUsed, user, { hint });
+      }
     }
-    return { hint: step.hint };
+    return { hint };
   }
 
-  /** Propose une réponse pour l'étape en cours. */
+  /** Propose une réponse à la question de l'enquête. */
   async answer(
     id: string,
     user: AuthUser,
@@ -213,63 +189,42 @@ export class GamesService {
   ): Promise<AnswerResult> {
     const userId = user.id;
     const game = await this.findForPlayer(id, userId);
+    if (game.status === GameStatus.Solved) {
+      throw new ConflictException(
+        "L'enquête a déjà été résolue par un coéquipier",
+      );
+    }
     if (game.status !== GameStatus.InProgress) {
       throw new BadRequestException("La partie n'est pas en cours");
     }
-    if (dto.position !== game.currentStep) {
-      throw new ConflictException(
-        'Cette étape a déjà été résolue par un coéquipier',
-      );
-    }
-    const steps = await this.cases.stepsOf(game.caseFileId);
-    const step = steps[game.currentStep];
-    if (!step) throw new ConflictException('Étape introuvable');
+    const answer = dto.answer.trim();
 
-    if (!isAcceptedAnswer(dto.answer, step.acceptedAnswers)) {
-      await this.games.increment({ id }, 'currentStepAttempts', 1);
-      this.publish(id, GameUpdateType.WrongAnswer, user, {
-        position: step.position,
-        answer: dto.answer.trim(),
-      });
+    if (!isAcceptedAnswer(answer, game.caseFile.acceptedAnswers)) {
+      await this.games.increment({ id }, 'wrongAttempts', 1);
+      this.publish(id, GameUpdateType.WrongAnswer, user, { answer });
       return { correct: false, game: await this.findOneForUser(id, userId) };
     }
 
-    const next = game.currentStep + 1;
-    const finished = next >= steps.length;
-    // Mise à jour conditionnelle : un seul joueur valide l'étape en cas de réponses simultanées.
+    // Mise à jour conditionnelle : un seul joueur résout l'enquête en cas de réponses simultanées.
     const result = await this.games
       .createQueryBuilder()
       .update(GameSession)
       .set({
-        currentStep: next,
-        currentStepAttempts: 0,
-        ...(finished
-          ? { status: GameStatus.Solved, completedAt: new Date() }
-          : {}),
+        status: GameStatus.Solved,
+        completedAt: new Date(),
+        solvedById: userId,
       })
-      .where('id = :id AND currentStep = :current', {
+      .where('id = :id AND status = :status', {
         id,
-        current: game.currentStep,
+        status: GameStatus.InProgress,
       })
       .execute();
     if (!result.affected) {
       throw new ConflictException(
-        'Cette étape a déjà été résolue par un coéquipier',
+        "L'enquête a déjà été résolue par un coéquipier",
       );
     }
-    await this.progress.save(
-      this.progress.create({
-        gameId: id,
-        position: step.position,
-        stepTitle: step.title,
-        wrongAttempts: game.currentStepAttempts,
-        completedById: userId,
-      }),
-    );
-    this.publish(id, GameUpdateType.StepSolved, user, {
-      position: step.position,
-      finished,
-    });
+    this.publish(id, GameUpdateType.Solved, user, { answer });
     return { correct: true, game: await this.findOneForUser(id, userId) };
   }
 
@@ -300,15 +255,15 @@ export class GamesService {
         gamesAbandoned: games.filter((g) => g.status === GameStatus.Abandoned)
           .length,
         coopGames: games.filter((g) => g.mode === GameMode.Coop).length,
-        stepsSolvedByMe: await this.progress.countBy({ completedById: userId }),
+        solvedByMe: solved.filter((g) => g.solvedById === userId).length,
         casesSolved: solvedCases.size,
         averageSolveMinutes: durations.length
           ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
           : null,
         solvedByDifficulty,
       },
-      active: await Promise.all(active.map((g) => this.view(g, userId))),
-      history: await Promise.all(finished.map((g) => this.view(g, userId))),
+      active: active.map((g) => this.view(g, userId)),
+      history: finished.map((g) => this.view(g, userId)),
     };
   }
 
@@ -348,6 +303,7 @@ export class GamesService {
       .leftJoinAndSelect('game.caseFile', 'caseFile')
       .leftJoinAndSelect('game.host', 'host')
       .leftJoinAndSelect('game.players', 'players')
+      .leftJoinAndSelect('game.solvedBy', 'solvedBy')
       .orderBy('game.updatedAt', 'DESC')
       .getMany();
   }
@@ -369,8 +325,7 @@ export class GamesService {
     return game;
   }
 
-  private async view(game: GameSession, userId: string): Promise<GameView> {
-    const total = await this.cases.countSteps(game.caseFileId);
+  private view(game: GameSession, userId: string): GameView {
     const c = game.caseFile;
     return {
       id: game.id,
@@ -383,14 +338,9 @@ export class GamesService {
       updatedAt: game.updatedAt.toISOString(),
       startedAt: game.startedAt?.toISOString() ?? null,
       completedAt: game.completedAt?.toISOString() ?? null,
-      hintsUsed: game.hintsUsed,
-      progress: {
-        current: Math.min(game.currentStep, total),
-        total,
-        percent: total
-          ? Math.round((Math.min(game.currentStep, total) / total) * 100)
-          : 0,
-      },
+      hintUsed: game.hintUsed,
+      wrongAttempts: game.wrongAttempts,
+      solvedBy: game.solvedBy ? toPlayerSummary(game.solvedBy) : null,
       caseFile: {
         id: c.id,
         title: c.title,

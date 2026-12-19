@@ -4,17 +4,14 @@ import {
   type AppSettings,
   type CaseSummary,
   isCoopAvailable,
-  type PlayerStep,
   Role,
-  type StudioStep,
 } from '@enquetes/shared';
 import { CaseAsset } from './case-asset.entity.js';
-import { CaseStep } from './case-step.entity.js';
 import { CaseFile } from './case.entity.js';
 
 /** Fiche d'enquête visible dans le catalogue. */
 export function toCaseSummary(
-  c: CaseFile & { stepCount?: number },
+  c: CaseFile,
   role: Role,
   settings: AppSettings,
 ): CaseSummary {
@@ -28,7 +25,6 @@ export function toCaseSummary(
     maxPlayers: c.maxPlayers,
     estimatedMinutes: c.estimatedMinutes,
     isPremium: c.isPremium,
-    stepCount: c.stepCount ?? c.steps?.length ?? 0,
     /** Premium mais l'utilisateur n'y a pas accès. */
     locked: c.isPremium && !canAccessPremium(role),
     coopEnabled: c.coopEnabled,
@@ -36,31 +32,14 @@ export function toCaseSummary(
   };
 }
 
-/** Étape côté joueur : sans les réponses. */
-export function toPlayerStep(step: CaseStep): PlayerStep {
-  return {
-    id: step.id,
-    position: step.position,
-    title: step.title,
-    briefing: step.briefing,
-    question: step.question,
-    hasHint: !!step.hint,
-  };
-}
-
-/** Étape côté studio : complète. */
-export function toStudioStep(step: CaseStep): StudioStep {
-  return {
-    ...toPlayerStep(step),
-    acceptedAnswers: step.acceptedAnswers,
-    hint: step.hint,
-  };
+/** Une enquête se joue dès qu'elle a une question et au moins une réponse. */
+export function hasQuestion(c: CaseFile): boolean {
+  return c.question.trim().length > 0 && c.acceptedAnswers.length > 0;
 }
 
 export function toAssetView(asset: CaseAsset, url: string | null): AssetView {
   return {
     id: asset.id,
-    stepId: asset.stepId,
     kind: asset.kind,
     mimeType: asset.mimeType,
     size: asset.size,

@@ -1,4 +1,6 @@
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsEnum,
   IsInt,
@@ -42,6 +44,28 @@ export class CreateCaseDto implements CaseInput {
   @IsOptional()
   @IsBoolean()
   isPremium?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20000)
+  briefing?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  question?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(200, { each: true })
+  acceptedAnswers?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  hint?: string | null;
 }
 
 export class UpdateCaseDto implements Partial<CaseInput> {
@@ -81,4 +105,26 @@ export class UpdateCaseDto implements Partial<CaseInput> {
   @IsOptional()
   @IsBoolean()
   isPremium?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20000)
+  briefing?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  question?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(200, { each: true })
+  acceptedAnswers?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  hint?: string | null;
 }

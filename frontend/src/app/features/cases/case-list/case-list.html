@@ -37,10 +37,7 @@
         <h3>{{ c.title }}</h3>
         <p>{{ c.summary }}</p>
         <p class="meta">
-          ⏱ ~{{ c.estimatedMinutes }} min · 🗂 {{ c.stepCount }} étape{{
-            c.stepCount > 1 ? 's' : ''
-          }}
-          · 👥
+          ⏱ ~{{ c.estimatedMinutes }} min · 👥
           {{ c.minPlayers === c.maxPlayers ? c.minPlayers : c.minPlayers + '–' + c.maxPlayers }}
           joueur{{ c.maxPlayers > 1 ? 's' : '' }}
         </p>

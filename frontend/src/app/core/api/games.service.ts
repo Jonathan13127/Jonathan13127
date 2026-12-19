@@ -45,13 +45,12 @@ export class GamesService {
     return this.http.get<Dossier>(`/api/games/${id}/dossier`);
   }
 
-  hint(id: string, position: number): Observable<HintResult> {
-    return this.http.get<HintResult>(`/api/games/${id}/steps/${position}/hint`);
+  hint(id: string): Observable<HintResult> {
+    return this.http.get<HintResult>(`/api/games/${id}/hint`);
   }
 
-  answer(id: string, position: number, answer: string): Observable<AnswerResult> {
+  answer(id: string, answer: string): Observable<AnswerResult> {
     return this.http.post<AnswerResult>(`/api/games/${id}/answer`, {
-      position,
       answer,
     } satisfies AnswerInput);
   }

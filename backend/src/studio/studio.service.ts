@@ -30,22 +30,19 @@ import { AuditDetails } from '../audit/audit-log.entity.js';
 import { AuditService } from '../audit/audit.service.js';
 import { diffFields } from '../audit/diff.js';
 import { CaseAsset } from '../cases/case-asset.entity.js';
-import { CaseStep } from '../cases/case-step.entity.js';
 import { CaseFile, caseStoragePrefix } from '../cases/case.entity.js';
 import { countByCase } from '../cases/cases.service.js';
-import { toAssetView, toStudioStep } from '../cases/serializers.js';
+import { hasQuestion, toAssetView } from '../cases/serializers.js';
 import { GameEventsBus } from '../games/game-events.bus.js';
 import { GameSession } from '../games/game-session.entity.js';
 import { StorageService } from '../storage/storage.service.js';
 import { CreateCaseDto, UpdateCaseDto } from './dto/case.dto.js';
 import { RequestUploadDto, UpdateAssetDto } from './dto/asset.dto.js';
-import { CreateStepDto, UpdateStepDto } from './dto/step.dto.js';
 
 @Injectable()
 export class StudioService {
   constructor(
     @InjectRepository(CaseFile) private readonly cases: Repository<CaseFile>,
-    @InjectRepository(CaseStep) private readonly steps: Repository<CaseStep>,
     @InjectRepository(CaseAsset) private readonly assets: Repository<CaseAsset>,
     private readonly storage: StorageService,
     private readonly dataSource: DataSource,
@@ -57,17 +54,13 @@ export class StudioService {
 
   async list(): Promise<StudioCase[]> {
     const list = await this.cases.find({ order: { updatedAt: 'DESC' } });
-    const ids = list.map((c) => c.id);
-    const [steps, assets] = await Promise.all([
-      countByCase(this.steps, ids),
-      countByCase(this.assets, ids),
-    ]);
+    const assets = await countByCase(
+      this.assets,
+      list.map((c) => c.id),
+    );
     return list.map((c) =>
       toStudioCaseSummary(
-        Object.assign(c, {
-          stepCount: steps.get(c.id) ?? 0,
-          assetCount: assets.get(c.id) ?? 0,
-        }),
+        Object.assign(c, { assetCount: assets.get(c.id) ?? 0 }),
       ),
     );
   }
@@ -75,27 +68,21 @@ export class StudioService {
   /** Dossier complet ; avec un rôle, indique aussi les statuts accessibles. */
   async get(id: string, role?: Role): Promise<StudioCaseDetail> {
     const caseFile = await this.findCase(id);
-    const [steps, assets] = await Promise.all([
-      this.steps.find({
-        where: { caseFileId: id },
-        order: { position: 'ASC' },
-      }),
-      this.assets.find({
-        where: { caseFileId: id },
-        order: { createdAt: 'ASC' },
-      }),
-    ]);
+    const assets = await this.assets.find({
+      where: { caseFileId: id },
+      order: { createdAt: 'ASC' },
+    });
     return {
       ...toStudioCaseSummary(
-        Object.assign(caseFile, {
-          stepCount: steps.length,
-          assetCount: assets.length,
-        }),
+        Object.assign(caseFile, { assetCount: assets.length }),
       ),
       ...(role && {
         allowedTransitions: allowedTransitions(caseFile.status, role),
       }),
-      steps: steps.map(toStudioStep),
+      briefing: caseFile.briefing,
+      question: caseFile.question,
+      acceptedAnswers: caseFile.acceptedAnswers,
+      hint: caseFile.hint,
       assets: await Promise.all(
         assets.map(async (a) =>
           toAssetView(
@@ -122,6 +109,10 @@ export class StudioService {
           maxPlayers: dto.maxPlayers,
           estimatedMinutes: dto.estimatedMinutes,
           isPremium: dto.isPremium ?? false,
+          briefing: dto.briefing ?? '',
+          question: dto.question ?? '',
+          acceptedAnswers: cleanAnswers(dto.acceptedAnswers),
+          hint: dto.hint?.trim() || null,
           status: CaseStatus.Draft,
           slug,
         }),
@@ -154,6 +145,13 @@ export class StudioService {
       maxPlayers: dto.maxPlayers,
       estimatedMinutes: dto.estimatedMinutes,
       isPremium: dto.isPremium,
+      briefing: dto.briefing,
+      question: dto.question,
+      acceptedAnswers:
+        dto.acceptedAnswers === undefined
+          ? undefined
+          : cleanAnswers(dto.acceptedAnswers),
+      hint: dto.hint === undefined ? undefined : dto.hint?.trim() || null,
     });
     if (Object.keys(changes).length > 0) {
       await this.dataSource.transaction(async (em) => {
@@ -186,7 +184,7 @@ export class StudioService {
       );
     }
     if (to === CaseStatus.InReview || to === CaseStatus.Active) {
-      await this.assertPlayable(id);
+      await this.assertPlayable(caseFile);
     }
 
     let closedGames: string[] = [];
@@ -276,116 +274,6 @@ export class StudioService {
     await this.storage.deletePrefix(caseStoragePrefix(id));
   }
 
-  // ---------- Étapes ----------
-
-  async addStep(caseId: string, dto: CreateStepDto) {
-    const caseFile = await this.findEditableCase(caseId);
-    const step = await this.dataSource.transaction(async (em) => {
-      const position = await em.countBy(CaseStep, { caseFileId: caseId });
-      const saved = await em.save(
-        em.create(CaseStep, {
-          title: dto.title,
-          question: dto.question,
-          acceptedAnswers: dto.acceptedAnswers,
-          briefing: dto.briefing ?? '',
-          hint: dto.hint || null,
-          caseFileId: caseId,
-          position,
-        }),
-      );
-      await this.recordUpdate(em, caseFile, CaseChange.StepAdded, {
-        stepId: saved.id,
-        position,
-        title: saved.title,
-      });
-      return saved;
-    });
-    return toStudioStep(step);
-  }
-
-  async updateStep(stepId: string, dto: UpdateStepDto) {
-    const step = await this.findStep(stepId);
-    const caseFile = await this.findEditableCase(step.caseFileId);
-    const changes = diffFields(step, {
-      title: dto.title,
-      briefing: dto.briefing,
-      question: dto.question,
-      acceptedAnswers: dto.acceptedAnswers,
-      hint: dto.hint === undefined ? undefined : dto.hint || null,
-    });
-    if (Object.keys(changes).length > 0) {
-      await this.dataSource.transaction(async (em) => {
-        for (const [field, { to }] of Object.entries(changes)) {
-          Object.assign(step, { [field]: to });
-        }
-        await em.save(step);
-        await this.recordUpdate(em, caseFile, CaseChange.StepUpdated, {
-          stepId,
-          position: step.position,
-          changes,
-        });
-      });
-    }
-    return toStudioStep(step);
-  }
-
-  async removeStep(stepId: string) {
-    const step = await this.findStep(stepId);
-    const caseFile = await this.findEditableCase(step.caseFileId);
-    const stepAssets = await this.assets.findBy({ stepId });
-    await this.dataSource.transaction(async (em) => {
-      await em.delete(CaseAsset, { stepId });
-      await em.delete(CaseStep, { id: stepId });
-      await em
-        .createQueryBuilder()
-        .update(CaseStep)
-        .set({ position: () => 'position - 1' })
-        .where('caseFileId = :caseId AND position > :position', {
-          caseId: step.caseFileId,
-          position: step.position,
-        })
-        .execute();
-      await this.recordUpdate(em, caseFile, CaseChange.StepRemoved, {
-        stepId,
-        position: step.position,
-        title: step.title,
-        assetsRemoved: stepAssets.map((a) => a.title),
-      });
-    });
-    await Promise.all(stepAssets.map((a) => this.storage.delete(a.storageKey)));
-  }
-
-  async reorderSteps(caseId: string, stepIds: string[]) {
-    const caseFile = await this.findEditableCase(caseId);
-    const current = await this.steps.find({
-      where: { caseFileId: caseId },
-      order: { position: 'ASC' },
-    });
-    const known = new Set(current.map((s) => s.id));
-    if (
-      stepIds.length !== current.length ||
-      new Set(stepIds).size !== stepIds.length ||
-      !stepIds.every((id) => known.has(id))
-    ) {
-      throw new BadRequestException(
-        "La liste doit contenir toutes les étapes de l'enquête",
-      );
-    }
-    const before = current.map((s) => s.id);
-    if (before.some((id, i) => id !== stepIds[i])) {
-      await this.dataSource.transaction(async (em) => {
-        for (const [position, id] of stepIds.entries()) {
-          await em.update(CaseStep, { id }, { position });
-        }
-        await this.recordUpdate(em, caseFile, CaseChange.StepsReordered, {
-          from: before,
-          to: stepIds,
-        });
-      });
-    }
-    return this.get(caseId);
-  }
-
   // ---------- Médias ----------
 
   /**
@@ -404,14 +292,11 @@ export class StudioService {
         `Fichier trop volumineux (max ${Math.round(type.maxSize / 1024 / 1024)} Mo)`,
       );
     }
-    if (dto.stepId) await this.findStep(dto.stepId, caseId);
-
     const id = randomUUID();
     const asset = await this.assets.save(
       this.assets.create({
         id,
         caseFileId: caseId,
-        stepId: dto.stepId ?? null,
         storageKey: `${caseStoragePrefix(caseId)}${id}${type.extension}`,
         kind: type.kind,
         mimeType: dto.mimeType,
@@ -474,11 +359,7 @@ export class StudioService {
   async updateAsset(assetId: string, dto: UpdateAssetDto) {
     const asset = await this.findAsset(assetId);
     const caseFile = await this.findEditableCase(asset.caseFileId);
-    if (dto.stepId) await this.findStep(dto.stepId, asset.caseFileId);
-    const changes = diffFields(asset, {
-      title: dto.title?.trim(),
-      stepId: dto.stepId,
-    });
+    const changes = diffFields(asset, { title: dto.title?.trim() });
     if (Object.keys(changes).length > 0) {
       await this.dataSource.transaction(async (em) => {
         for (const [field, { to }] of Object.entries(changes)) {
@@ -536,11 +417,14 @@ export class StudioService {
     return caseFile;
   }
 
-  /** Conditions pour soumettre ou publier : au moins une étape, aucun envoi en cours. */
-  private async assertPlayable(caseId: string) {
-    if ((await this.steps.countBy({ caseFileId: caseId })) === 0) {
-      throw new BadRequestException("Le dossier n'a encore aucune étape");
+  /** Conditions pour soumettre ou publier : une question avec réponse, aucun envoi en cours. */
+  private async assertPlayable(caseFile: CaseFile) {
+    if (!hasQuestion(caseFile)) {
+      throw new BadRequestException(
+        'Le dossier doit avoir une question et au moins une réponse acceptée',
+      );
     }
+    const caseId = caseFile.id;
     const pending = await this.assets.countBy({
       caseFileId: caseId,
       status: AssetStatus.Pending,
@@ -574,14 +458,6 @@ export class StudioService {
     );
   }
 
-  private async findStep(id: string, caseId?: string) {
-    const found = await this.steps.findOneBy({ id });
-    if (!found || (caseId && found.caseFileId !== caseId)) {
-      throw new NotFoundException('Étape introuvable');
-    }
-    return found;
-  }
-
   private async findAsset(id: string) {
     const found = await this.assets.findOneBy({ id });
     if (!found) throw new NotFoundException('Média introuvable');
@@ -612,8 +488,13 @@ function assertPlayers(min: number, max: number) {
   }
 }
 
+/** Réponses sans espaces superflus, vides et doublons retirés. */
+function cleanAnswers(answers: string[] | undefined): string[] {
+  return [...new Set((answers ?? []).map((a) => a.trim()).filter(Boolean))];
+}
+
 function toStudioCaseSummary(
-  c: CaseFile & { stepCount?: number; assetCount?: number },
+  c: CaseFile & { assetCount?: number },
 ): StudioCase {
   return {
     id: c.id,
@@ -628,7 +509,7 @@ function toStudioCaseSummary(
     status: c.status,
     statusLabel: CASE_STATUS_LABELS[c.status],
     coopEnabled: c.coopEnabled,
-    stepCount: c.stepCount ?? 0,
+    hasQuestion: hasQuestion(c),
     assetCount: c.assetCount ?? 0,
     updatedAt: c.updatedAt.toISOString(),
   };
@@ -642,6 +523,5 @@ function assetDetails(asset: CaseAsset) {
     fileName: asset.originalName,
     mimeType: asset.mimeType,
     size: asset.size,
-    stepId: asset.stepId,
   };
 }

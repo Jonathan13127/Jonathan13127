@@ -118,7 +118,7 @@
           <tr>
             <th>Enquête</th>
             <th>Accès</th>
-            <th>Étapes</th>
+            <th>Question</th>
             <th>Médias</th>
             <th>Coop</th>
             <th>Publication</th>
@@ -131,7 +131,7 @@
                 <a [routerLink]="['/studio', c.id]">{{ c.title }}</a>
               </td>
               <td>{{ c.isPremium ? '★ Premium' : 'Tous' }}</td>
-              <td>{{ c.stepCount }}</td>
+              <td>{{ c.hasQuestion ? '✓' : '—' }}</td>
               <td>{{ c.assetCount }}</td>
               <td>
                 @if (c.maxPlayers >= 2) {

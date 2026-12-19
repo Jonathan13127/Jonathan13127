@@ -20,7 +20,8 @@ export type GameSocketEvent =
 export const GameUpdateType = {
   PlayerJoined: 'PlayerJoined',
   Started: 'Started',
-  StepSolved: 'StepSolved',
+  /** Bonne réponse : l'enquête est résolue. */
+  Solved: 'Solved',
   WrongAnswer: 'WrongAnswer',
   HintUsed: 'HintUsed',
   Abandoned: 'Abandoned',
@@ -36,14 +37,10 @@ export interface GameUpdate {
   /** Joueur à l'origine ; null pour une action du back-office. */
   actor: PlayerSummary | null;
   at: IsoDate;
-  /** Étape concernée (StepSolved, WrongAnswer, HintUsed). */
-  position?: number;
-  /** Réponse proposée (WrongAnswer). */
+  /** Réponse proposée (WrongAnswer, Solved). */
   answer?: string;
   /** Texte de l'indice (HintUsed), partagé avec toute l'équipe. */
   hint?: string | null;
-  /** Dernière étape résolue : la partie est gagnée (StepSolved). */
-  finished?: boolean;
 }
 
 export interface GamePresence {

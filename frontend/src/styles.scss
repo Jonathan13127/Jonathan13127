@@ -563,28 +563,16 @@ select {
   border-color: var(--success);
 }
 
-.step {
+.question-card {
   border-left: 3px solid var(--accent);
-}
 
-.step--solved {
-  border-left-color: var(--success);
-}
-
-.step__header {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  h2 {
+    margin-top: 0;
+  }
 }
 
 .briefing {
   white-space: pre-wrap;
-}
-
-.question {
-  font-weight: 600;
-  margin: 1rem 0 0.5rem;
 }
 
 .answer {
@@ -638,24 +626,6 @@ select {
 }
 
 /* Studio */
-.step-editor {
-  border-top: 1px solid var(--border);
-  padding: 1rem 0;
-}
-
-.step-editor__summary {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-}
-
-.step-editor__actions {
-  display: flex;
-  gap: 0.5rem;
-  align-items: flex-start;
-}
-
 .upload {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

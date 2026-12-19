@@ -134,13 +134,12 @@ describe('API (e2e)', () => {
 
   describe('cycle de vie du dossier, partie solo et historique', () => {
     let caseId: string;
-    let stepIds: string[];
 
     const history = async (who = 'relec') =>
       (await as(who).get(`/audit?targetId=${caseId}`).expect(200))
         .body as Page<AuditEntryView>;
 
-    it('le scénariste crée un dossier en écriture, en étapes, avec un média', async () => {
+    it('le scénariste crée un dossier en écriture, sa question et un média', async () => {
       const created = await as('scenar')
         .post('/studio/cases', {
           title: 'Le Chat Noir',
@@ -168,21 +167,23 @@ describe('API (e2e)', () => {
         })
         .expect(400);
 
-      stepIds = [];
-      for (const [title, answer] of [
-        ['Le coffre', 'la cle'],
-        ['Le coupable', 'Mme Irma'],
-      ]) {
-        const step = await as('scenar')
-          .post(`/studio/cases/${caseId}/steps`, {
-            title,
-            question: 'Quoi ?',
-            acceptedAnswers: [answer],
-            hint: 'Cherchez bien',
-          })
-          .expect(201);
-        stepIds.push(step.body.id);
-      }
+      // Sans question, le dossier ne part pas en relecture.
+      await as('scenar')
+        .post(`/studio/cases/${caseId}/status`, { status: 'EnRelecture' })
+        .expect(400);
+
+      const written = await as('scenar')
+        .patch(`/studio/cases/${caseId}`, {
+          briefing: 'Le coffre du cabaret a été vidé pendant le spectacle.',
+          question: 'Qui a vidé le coffre ?',
+          acceptedAnswers: [' Mme Irma ', 'Irma', 'Irma', ''],
+          hint: 'Cherchez bien',
+        })
+        .expect(200);
+      expect(written.body).toMatchObject({
+        hasQuestion: true,
+        acceptedAnswers: ['Mme Irma', 'Irma'],
+      });
 
       await as('scenar')
         .post(`/studio/cases/${caseId}/assets`, {
@@ -197,7 +198,6 @@ describe('API (e2e)', () => {
           fileName: 'photo.png',
           mimeType: 'image/png',
           size: 1234,
-          stepId: stepIds[1],
         })
         .expect(201);
       expect(upload.body.uploadUrl).toContain(`cases/${caseId}/`);
@@ -241,7 +241,7 @@ describe('API (e2e)', () => {
 
       // En relecture, le contenu est figé et reste invisible des joueurs.
       await as('scenar')
-        .patch(`/studio/steps/${stepIds[0]}`, { hint: 'Regardez le tapis' })
+        .patch(`/studio/cases/${caseId}`, { hint: 'Regardez le tapis' })
         .expect(409);
       await as('alice').get(`/cases/${caseId}`).expect(404);
       await as('scenar')
@@ -251,13 +251,13 @@ describe('API (e2e)', () => {
       const rejected = await as('relec')
         .post(`/studio/cases/${caseId}/status`, {
           status: 'EnEcriture',
-          comment: "L'indice de l'étape 1 est trop vague",
+          comment: "L'indice est trop vague",
         })
         .expect(200);
       expect(rejected.body.status).toBe('EnEcriture');
 
       await as('scenar')
-        .patch(`/studio/steps/${stepIds[0]}`, { hint: 'Regardez le tapis' })
+        .patch(`/studio/cases/${caseId}`, { hint: 'Regardez le tapis' })
         .expect(200);
       await as('scenar')
         .post(`/studio/cases/${caseId}/status`, { status: 'EnRelecture' })
@@ -271,66 +271,62 @@ describe('API (e2e)', () => {
       });
 
       const detail = await as('alice').get(`/cases/${caseId}`).expect(200);
-      expect(detail.body).toMatchObject({ stepCount: 2, locked: false });
+      expect(detail.body).toMatchObject({ locked: false });
+      expect(detail.body.question).toBeUndefined();
     });
 
-    it('partie solo : étapes débloquées une à une jusqu’à la résolution', async () => {
+    it('partie solo : tout le dossier dès le départ, une seule question', async () => {
       const game = await as('alice')
         .post('/games', { caseId, mode: 'solo' })
         .expect(201);
       const gameId = game.body.id;
       expect(game.body).toMatchObject({
         status: 'en_cours',
-        progress: { current: 0, total: 2 },
+        hintUsed: false,
+        wrongAttempts: 0,
+        solvedBy: null,
       });
 
       let dossier = await as('alice')
         .get(`/games/${gameId}/dossier`)
         .expect(200);
-      expect(dossier.body.steps).toHaveLength(1);
-      expect(dossier.body.steps[0].acceptedAnswers).toBeUndefined();
-      expect(dossier.body.assets).toHaveLength(0);
-
-      await as('bob').get(`/games/${gameId}/dossier`).expect(403);
-      await as('alice').get(`/games/${gameId}/steps/1/hint`).expect(404);
-      const hint = await as('alice')
-        .get(`/games/${gameId}/steps/0/hint`)
-        .expect(200);
-      expect(hint.body.hint).toBe('Regardez le tapis');
-
-      const wrong = await as('alice')
-        .post(`/games/${gameId}/answer`, {
-          position: 0,
-          answer: 'le majordome',
-        })
-        .expect(200);
-      expect(wrong.body.correct).toBe(false);
-      await as('alice')
-        .post(`/games/${gameId}/answer`, { position: 1, answer: 'Mme Irma' })
-        .expect(409);
-      const right = await as('alice')
-        .post(`/games/${gameId}/answer`, { position: 0, answer: 'La Clé !' })
-        .expect(200);
-      expect(right.body).toMatchObject({
-        correct: true,
-        game: { progress: { current: 1 } },
+      expect(dossier.body).toMatchObject({
+        briefing: 'Le coffre du cabaret a été vidé pendant le spectacle.',
+        question: 'Qui a vidé le coffre ?',
+        hasHint: true,
+        hint: null,
+        solution: null,
       });
-
-      dossier = await as('alice').get(`/games/${gameId}/dossier`).expect(200);
-      expect(dossier.body.steps).toHaveLength(2);
-      expect(dossier.body.steps[0]).toMatchObject({
-        solved: true,
-        solvedBy: { displayName: 'alice' },
-      });
+      expect(dossier.body.acceptedAnswers).toBeUndefined();
       expect(dossier.body.assets).toHaveLength(1);
       expect(dossier.body.assets[0].url).toContain('https://s3.test/get/');
 
-      const end = await as('alice')
-        .post(`/games/${gameId}/answer`, { position: 1, answer: 'mme irma' })
+      await as('bob').get(`/games/${gameId}/dossier`).expect(403);
+      const hint = await as('alice').get(`/games/${gameId}/hint`).expect(200);
+      expect(hint.body.hint).toBe('Regardez le tapis');
+
+      const wrong = await as('alice')
+        .post(`/games/${gameId}/answer`, { answer: 'le majordome' })
         .expect(200);
-      expect(end.body.game).toMatchObject({
-        status: 'resolue',
-        progress: { percent: 100 },
+      expect(wrong.body).toMatchObject({
+        correct: false,
+        game: { wrongAttempts: 1, hintUsed: true, status: 'en_cours' },
+      });
+      const right = await as('alice')
+        .post(`/games/${gameId}/answer`, { answer: 'MME IRMA !' })
+        .expect(200);
+      expect(right.body).toMatchObject({
+        correct: true,
+        game: { status: 'resolue', solvedBy: { displayName: 'alice' } },
+      });
+      await as('alice')
+        .post(`/games/${gameId}/answer`, { answer: 'Irma' })
+        .expect(409);
+
+      dossier = await as('alice').get(`/games/${gameId}/dossier`).expect(200);
+      expect(dossier.body).toMatchObject({
+        hint: 'Regardez le tapis',
+        solution: 'Mme Irma',
       });
     });
 
@@ -340,7 +336,7 @@ describe('API (e2e)', () => {
         gamesPlayed: 1,
         gamesSolved: 1,
         casesSolved: 1,
-        stepsSolvedByMe: 2,
+        solvedByMe: 1,
         solvedByDifficulty: { facile: 1 },
       });
       expect(res.body.history).toHaveLength(1);
@@ -383,8 +379,7 @@ describe('API (e2e)', () => {
       const events = items.map((i) => i.event).reverse();
       expect(events).toEqual([
         'dossier.creation',
-        'dossier.mise_a_jour', // étape 1
-        'dossier.mise_a_jour', // étape 2
+        'dossier.mise_a_jour', // question
         'dossier.mise_a_jour', // média
         'dossier.changement_statut', // soumission
         'dossier.changement_statut', // refus
@@ -395,32 +390,38 @@ describe('API (e2e)', () => {
         'dossier.changement_statut', // réouverture
         'dossier.suppression',
       ]);
-      expect(total).toBe(12);
+      expect(total).toBe(11);
 
       const chronological = [...items].reverse();
       expect(chronological[0]).toMatchObject({
         actor: { id: ids.scenar, name: 'scenar' },
         details: { status: 'EnEcriture' },
       });
-      expect(chronological[3].details).toMatchObject({
+      expect(chronological[1].details).toMatchObject({
+        action: 'infos',
+        changes: {
+          question: { from: '', to: 'Qui a vidé le coffre ?' },
+          acceptedAnswers: { from: [], to: ['Mme Irma', 'Irma'] },
+        },
+      });
+      expect(chronological[2].details).toMatchObject({
         action: 'media.ajout',
         kind: 'image',
         fileName: 'photo.png',
-        stepId: stepIds[1],
       });
-      expect(chronological[5]).toMatchObject({
+      expect(chronological[4]).toMatchObject({
         actor: { id: ids.relec },
         details: {
           from: 'EnRelecture',
           to: 'EnEcriture',
-          comment: "L'indice de l'étape 1 est trop vague",
+          comment: "L'indice est trop vague",
         },
       });
-      expect(chronological[6].details).toMatchObject({
-        action: 'etape.modification',
+      expect(chronological[5].details).toMatchObject({
+        action: 'infos',
         changes: { hint: { from: 'Cherchez bien', to: 'Regardez le tapis' } },
       });
-      expect(chronological[10].details).toMatchObject({
+      expect(chronological[9].details).toMatchObject({
         from: 'Inactive',
         to: 'EnEcriture',
         gamesAbandoned: 1,
@@ -576,15 +577,19 @@ describe('API (e2e)', () => {
       await as('bob').post(`/games/${id}/start`).expect(200);
 
       const res = await as('carol')
-        .post(`/games/${id}/answer`, { position: 0, answer: 'par la fenêtre' })
+        .post(`/games/${id}/answer`, { answer: 'Hélène' })
         .expect(200);
       expect(res.body.correct).toBe(true);
+      // Réponse arrivée trop tard : l'enquête est déjà résolue.
       await as('dave')
-        .post(`/games/${id}/answer`, { position: 0, answer: 'fenetre' })
+        .post(`/games/${id}/answer`, { answer: 'la gouvernante' })
         .expect(409);
 
-      const dossier = await as('alice').get(`/games/${id}/dossier`).expect(200);
-      expect(dossier.body.steps[0].solvedBy.displayName).toBe('carol');
+      const view = await as('alice').get(`/games/${id}`).expect(200);
+      expect(view.body).toMatchObject({
+        status: 'resolue',
+        solvedBy: { displayName: 'carol' },
+      });
     });
   });
   describe('paramètres coop (global puis par enquête)', () => {
@@ -769,7 +774,7 @@ describe('API (e2e)', () => {
       await expect(connect('Bearer faux')).rejects.toThrow('Non authentifié');
     });
 
-    it('les coéquipiers voient en direct arrivées, réponses, indices et étapes', async () => {
+    it('les coéquipiers voient en direct arrivées, réponses, indice et résolution', async () => {
       const list = await as('erin').get('/cases').expect(200);
       const manor = list.body.find(
         (c: { slug: string }) => c.slug === 'meurtre-au-manoir',
@@ -815,33 +820,23 @@ describe('API (e2e)', () => {
 
       const wrong = next<GameUpdate>(erin, 'game:update');
       await as('carol')
-        .post(`/games/${id}/answer`, { position: 0, answer: ' par la porte ' })
+        .post(`/games/${id}/answer`, { answer: ' le majordome ' })
         .expect(200);
       expect(await wrong).toMatchObject({
         type: 'WrongAnswer',
-        position: 0,
-        answer: 'par la porte',
+        answer: 'le majordome',
         actor: { id: ids.carol },
       });
 
       const hint = next<GameUpdate>(carol, 'game:update');
-      await as('erin').get(`/games/${id}/steps/0/hint`).expect(200);
+      await as('erin').get(`/games/${id}/hint`).expect(200);
       expect(await hint).toMatchObject({
         type: 'HintUsed',
-        position: 0,
-        hint: null,
+        hint: 'Comment le meurtrier est-il sorti, et qui a apporté la tasse ?',
       });
-
-      const solved = next<GameUpdate>(erin, 'game:update');
-      await as('carol')
-        .post(`/games/${id}/answer`, { position: 0, answer: 'le lierre' })
-        .expect(200);
-      expect(await solved).toMatchObject({
-        type: 'StepSolved',
-        position: 0,
-        finished: false,
-        actor: { id: ids.carol },
-      });
+      // L'indice reste visible pour toute l'équipe, même après rechargement.
+      const view = await as('carol').get(`/games/${id}/dossier`).expect(200);
+      expect(view.body.hint).toContain('Comment le meurtrier');
 
       const left = next<GamePresence>(
         erin,
@@ -851,9 +846,16 @@ describe('API (e2e)', () => {
       carol.disconnect();
       expect((await left).online).toEqual([ids.erin]);
 
-      const abandoned = next<GameUpdate>(erin, 'game:update');
-      await as('erin').post(`/games/${id}/abandon`).expect(200);
-      expect((await abandoned).type).toBe('Abandoned');
+      const solved = next<GameUpdate>(erin, 'game:update');
+      await as('carol')
+        .post(`/games/${id}/answer`, { answer: 'la gouvernante' })
+        .expect(200);
+      expect(await solved).toMatchObject({
+        type: 'Solved',
+        answer: 'la gouvernante',
+        actor: { id: ids.carol },
+      });
+      await as('erin').post(`/games/${id}/abandon`).expect(400);
     });
   });
 });

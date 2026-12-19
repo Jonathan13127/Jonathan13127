@@ -6,11 +6,8 @@ import {
   CaseInput,
   CaseStatus,
   ChangeStatusInput,
-  ReorderStepsInput,
-  StepInput,
   StudioCase,
   StudioCaseDetail,
-  StudioStep,
   UpdateAssetInput,
   UploadRequestInput,
   UploadTicket,
@@ -50,24 +47,6 @@ export class StudioService {
     return this.http.delete<void>(`/api/studio/cases/${id}`);
   }
 
-  addStep(caseId: string, input: StepInput): Observable<StudioStep> {
-    return this.http.post<StudioStep>(`/api/studio/cases/${caseId}/steps`, input);
-  }
-
-  updateStep(stepId: string, input: Partial<StepInput>): Observable<StudioStep> {
-    return this.http.patch<StudioStep>(`/api/studio/steps/${stepId}`, input);
-  }
-
-  removeStep(stepId: string): Observable<void> {
-    return this.http.delete<void>(`/api/studio/steps/${stepId}`);
-  }
-
-  reorderSteps(caseId: string, stepIds: string[]): Observable<StudioCaseDetail> {
-    return this.http.put<StudioCaseDetail>(`/api/studio/cases/${caseId}/steps/order`, {
-      stepIds,
-    } satisfies ReorderStepsInput);
-  }
-
   updateAsset(assetId: string, input: UpdateAssetInput): Observable<AssetView> {
     return this.http.patch<AssetView>(`/api/studio/assets/${assetId}`, input);
   }
@@ -80,19 +59,13 @@ export class StudioService {
    * Envoi en 3 temps : l'API réserve l'emplacement et signe une URL, le navigateur
    * envoie le fichier directement au stockage S3, puis l'API vérifie et valide.
    */
-  upload(
-    caseId: string,
-    file: File,
-    stepId: string | null,
-    title?: string,
-  ): Observable<UploadEvent> {
+  upload(caseId: string, file: File, title?: string): Observable<UploadEvent> {
     return this.http
       .post<UploadTicket>(`/api/studio/cases/${caseId}/assets`, {
         fileName: file.name,
         mimeType: file.type,
         size: file.size,
         title: title || undefined,
-        stepId: stepId ?? undefined,
       } satisfies UploadRequestInput)
       .pipe(
         switchMap((ticket) =>

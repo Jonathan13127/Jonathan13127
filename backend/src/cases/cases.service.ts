@@ -5,12 +5,13 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, IsNull, Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { SYSTEM_ACTOR } from '../audit/audit-context.js';
 import {
   AssetStatus,
   AuditEvent,
   canAccessPremium,
+  CaseChange,
   CaseStatus,
   Difficulty,
   isStaff,
@@ -20,16 +21,14 @@ import { AuditService } from '../audit/audit.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { CaseAsset } from './case-asset.entity.js';
-import { CaseStep } from './case-step.entity.js';
 import { CaseFile } from './case.entity.js';
-import { SEED_CASES } from './cases.seed.js';
+import { SEED_CASES, type SeedCase } from './cases.seed.js';
 import { toAssetView, toCaseSummary } from './serializers.js';
 
 @Injectable()
 export class CasesService implements OnModuleInit {
   constructor(
     @InjectRepository(CaseFile) private readonly cases: Repository<CaseFile>,
-    @InjectRepository(CaseStep) private readonly steps: Repository<CaseStep>,
     @InjectRepository(CaseAsset) private readonly assets: Repository<CaseAsset>,
     private readonly storage: StorageService,
     private readonly audit: AuditService,
@@ -37,23 +36,24 @@ export class CasesService implements OnModuleInit {
     private readonly settings: SettingsService,
   ) {}
 
-  /** Enquêtes de démonstration, publiées directement (auteur : système). */
+  /**
+   * Enquêtes de démonstration, publiées directement (auteur : système).
+   * Une démo créée avant la question unique (sans question) est complétée.
+   */
   async onModuleInit() {
-    for (const { steps, ...seed } of SEED_CASES) {
-      if (await this.cases.existsBy({ slug: seed.slug })) continue;
+    for (const seed of SEED_CASES) {
+      const existing = await this.cases.findOneBy({ slug: seed.slug });
+      if (existing) {
+        if (!existing.question) await this.completeDemo(existing, seed);
+        continue;
+      }
       await this.dataSource.transaction(async (em) => {
         const caseFile = await em.save(
-          em.create(CaseFile, { ...seed, status: CaseStatus.Active }),
-        );
-        await em.save(
-          steps.map((s, position) =>
-            em.create(CaseStep, {
-              ...s,
-              hint: s.hint ?? null,
-              position,
-              caseFileId: caseFile.id,
-            }),
-          ),
+          em.create(CaseFile, {
+            ...seed,
+            hint: seed.hint ?? null,
+            status: CaseStatus.Active,
+          }),
         );
         await this.audit.record(
           {
@@ -69,6 +69,31 @@ export class CasesService implements OnModuleInit {
     }
   }
 
+  private async completeDemo(caseFile: CaseFile, seed: SeedCase) {
+    await this.dataSource.transaction(async (em) => {
+      await em.update(
+        CaseFile,
+        { id: caseFile.id },
+        {
+          briefing: seed.briefing,
+          question: seed.question,
+          acceptedAnswers: seed.acceptedAnswers,
+          hint: seed.hint ?? null,
+        },
+      );
+      await this.audit.record(
+        {
+          event: AuditEvent.CaseUpdated,
+          targetId: caseFile.id,
+          targetLabel: caseFile.title,
+          details: { source: 'demo', action: CaseChange.Info },
+          actor: SYSTEM_ACTOR,
+        },
+        em,
+      );
+    });
+  }
+
   /** Catalogue : enquêtes actives, premium signalées comme verrouillées. */
   async listForPlayer(role: Role, difficulty?: Difficulty) {
     const list = await this.cases.find({
@@ -78,18 +103,8 @@ export class CasesService implements OnModuleInit {
       },
       order: { estimatedMinutes: 'ASC' },
     });
-    const counts = await countByCase(
-      this.steps,
-      list.map((c) => c.id),
-    );
     const settings = await this.settings.get();
-    return list.map((c) =>
-      toCaseSummary(
-        Object.assign(c, { stepCount: counts.get(c.id) ?? 0 }),
-        role,
-        settings,
-      ),
-    );
+    return list.map((c) => toCaseSummary(c, role, settings));
   }
 
   async getForPlayer(id: string, role: Role) {
@@ -97,12 +112,7 @@ export class CasesService implements OnModuleInit {
     if (!found || !isVisibleTo(found, role)) {
       throw new NotFoundException('Enquête introuvable');
     }
-    const stepCount = await this.countSteps(id);
-    return toCaseSummary(
-      Object.assign(found, { stepCount }),
-      role,
-      await this.settings.get(),
-    );
+    return toCaseSummary(found, role, await this.settings.get());
   }
 
   /** Vérifie qu'une partie peut être lancée sur cette enquête par ce rôle. */
@@ -117,32 +127,10 @@ export class CasesService implements OnModuleInit {
     return found;
   }
 
-  stepsOf(caseId: string): Promise<CaseStep[]> {
-    return this.steps.find({
-      where: { caseFileId: caseId },
-      order: { position: 'ASC' },
-    });
-  }
-
-  countSteps(caseId: string): Promise<number> {
-    return this.steps.countBy({ caseFileId: caseId });
-  }
-
-  /** Médias prêts de l'enquête : communs + ceux des étapes données. */
-  async assetViews(caseId: string, stepIds: string[]) {
+  /** Médias prêts de l'enquête, tous donnés aux joueurs. */
+  async assetViews(caseId: string) {
     const list = await this.assets.find({
-      where: [
-        { caseFileId: caseId, stepId: IsNull(), status: AssetStatus.Ready },
-        ...(stepIds.length
-          ? [
-              {
-                caseFileId: caseId,
-                stepId: In(stepIds),
-                status: AssetStatus.Ready,
-              },
-            ]
-          : []),
-      ],
+      where: { caseFileId: caseId, status: AssetStatus.Ready },
       order: { createdAt: 'ASC' },
     });
     return Promise.all(
@@ -153,13 +141,13 @@ export class CasesService implements OnModuleInit {
   }
 }
 
-/** Nombre de lignes par enquête (étapes, médias…) pour une liste d'enquêtes. */
+/** Nombre de lignes par enquête (médias…) pour une liste d'enquêtes. */
 export async function countByCase(
-  repo: Repository<CaseStep> | Repository<CaseAsset>,
+  repo: Repository<CaseAsset>,
   caseIds: string[],
 ): Promise<Map<string, number>> {
   if (caseIds.length === 0) return new Map();
-  const rows = await (repo as Repository<CaseStep>)
+  const rows = await repo
     .createQueryBuilder('x')
     .select('x.caseFileId', 'caseId')
     .addSelect('COUNT(*)', 'count')

@@ -4,7 +4,6 @@ import {
   IsOptional,
   IsPositive,
   IsString,
-  IsUUID,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -30,11 +29,6 @@ export class RequestUploadDto implements UploadRequestInput {
   @IsPositive()
   size: number;
 
-  /** Étape à laquelle rattacher le média ; absent = commun à toute l'enquête. */
-  @IsOptional()
-  @IsUUID()
-  stepId?: string;
-
   @IsOptional()
   @IsString()
   @MaxLength(120)
@@ -47,9 +41,4 @@ export class UpdateAssetDto implements UpdateAssetInput {
   @MinLength(1)
   @MaxLength(120)
   title?: string;
-
-  /** null = commun à toute l'enquête. */
-  @IsOptional()
-  @IsUUID()
-  stepId?: string | null;
 }

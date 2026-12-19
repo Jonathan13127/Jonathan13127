@@ -6,13 +6,12 @@ import {
   PrimaryGeneratedColumn,
 } from 'typeorm';
 import { AssetKind, AssetStatus } from '@enquetes/shared';
-import { CaseStep } from './case-step.entity.js';
 import { CaseFile } from './case.entity.js';
 
 /**
  * Un média (image, vidéo, texte) d'une enquête. Le fichier est dans le stockage
  * objet sous `storageKey` ; la base ne garde que ses métadonnées.
- * Sans étape, il est disponible dès le début de la partie.
+ * Tous les médias prêts sont donnés aux joueurs dès le début de la partie.
  */
 @Entity('case_assets')
 export class CaseAsset {
@@ -24,12 +23,6 @@ export class CaseAsset {
 
   @Column()
   caseFileId: string;
-
-  @ManyToOne(() => CaseStep, { onDelete: 'CASCADE', nullable: true })
-  step: CaseStep | null;
-
-  @Column({ type: 'varchar', nullable: true })
-  stepId: string | null;
 
   @Column({ unique: true })
   storageKey: string;

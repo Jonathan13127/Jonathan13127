@@ -10,7 +10,6 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { GameSocketMessage, GameSocketService } from '../../../core/realtime/game-socket.service';
 import {
   Dossier,
-  DossierStep,
   GAME_STATUS_LABELS,
   GameUpdate,
   GameUpdateType,
@@ -53,25 +52,14 @@ export class GameRoom implements OnInit {
 
   protected readonly answer = signal('');
   protected readonly feedback = signal<{ ok: boolean; text: string } | null>(null);
-  protected readonly hints = signal<Record<number, string>>({});
+  /** Indice révélé (par moi ou un coéquipier). */
+  protected readonly hint = signal<string | null>(null);
   protected readonly copied = signal(false);
 
   /** Temps réel (coop) : connexion, joueurs connectés, fil d'activité. */
   protected readonly live = signal<'off' | 'connecting' | 'on' | 'lost'>('off');
   protected readonly online = signal<ReadonlySet<string>>(new Set());
   protected readonly feed = signal<FeedItem[]>([]);
-
-  protected readonly currentStep = computed<DossierStep | undefined>(() => {
-    const g = this.game();
-    return g?.status === 'en_cours'
-      ? this.dossier()?.steps.find((s) => s.position === g.progress.current)
-      : undefined;
-  });
-
-  /** Médias communs à toute l'enquête. */
-  protected readonly commonAssets = computed(
-    () => this.dossier()?.assets.filter((a) => !a.stepId) ?? [],
-  );
 
   protected readonly inviteLink = computed(() => {
     const code = this.game()?.joinCode;
@@ -80,10 +68,6 @@ export class GameRoom implements OnInit {
 
   ngOnInit(): void {
     this.refresh();
-  }
-
-  assetsOf(stepId: string) {
-    return this.dossier()?.assets.filter((a) => a.stepId === stepId) ?? [];
   }
 
   start(): void {
@@ -95,25 +79,30 @@ export class GameRoom implements OnInit {
     this.run(this.gamesApi.abandon(this.id()));
   }
 
-  showHint(position: number): void {
-    this.gamesApi.hint(this.id(), position).subscribe({
-      next: ({ hint }) =>
-        this.hints.update((h) => ({ ...h, [position]: hint ?? 'Pas d’indice pour cette étape.' })),
+  showHint(): void {
+    if (
+      this.game()?.mode === 'coop' &&
+      !confirm('Révéler l’indice ? Il sera montré à toute l’équipe.')
+    ) {
+      return;
+    }
+    this.gamesApi.hint(this.id()).subscribe({
+      next: ({ hint }) => this.hint.set(hint),
       error: (err: unknown) => this.actionError.set(errorMessage(err)),
     });
   }
 
-  submitAnswer(step: DossierStep): void {
+  submitAnswer(): void {
     const value = this.answer().trim();
     if (!value) return;
     this.busy.set(true);
     this.feedback.set(null);
-    this.gamesApi.answer(this.id(), step.position, value).subscribe({
+    this.gamesApi.answer(this.id(), value).subscribe({
       next: ({ correct, game }) => {
         this.busy.set(false);
         this.feedback.set(
           correct
-            ? { ok: true, text: 'Bonne déduction ! Étape validée.' }
+            ? { ok: true, text: 'Bonne déduction ! Affaire résolue.' }
             : { ok: false, text: 'Ce n’est pas ça. Relisez les pièces du dossier.' },
         );
         if (correct) this.answer.set('');
@@ -122,7 +111,7 @@ export class GameRoom implements OnInit {
       error: (err: unknown) => {
         this.busy.set(false);
         if (err instanceof HttpErrorResponse && err.status === 409) {
-          this.feedback.set({ ok: true, text: 'Un coéquipier vient de résoudre cette étape.' });
+          this.feedback.set({ ok: true, text: 'Un coéquipier vient de résoudre l’affaire.' });
           this.answer.set('');
           this.refresh();
         } else {
@@ -179,15 +168,9 @@ export class GameRoom implements OnInit {
       case GameUpdateType.WrongAnswer:
         return; // rien ne change dans la partie
       case GameUpdateType.HintUsed:
-        if (u.position !== undefined) {
-          const position = u.position;
-          this.hints.update((h) => ({
-            ...h,
-            [position]: u.hint ?? 'Pas d’indice pour cette étape.',
-          }));
-        }
+        this.hint.set(u.hint ?? null);
         break;
-      case GameUpdateType.StepSolved:
+      case GameUpdateType.Solved:
         if (!mine) {
           this.answer.set('');
           this.feedback.set(null);
@@ -204,18 +187,20 @@ export class GameRoom implements OnInit {
     });
   }
 
-  /** Met à jour la partie et recharge le dossier si la progression a changé. */
+  /** Met à jour la partie et recharge le dossier si son statut a changé. */
   private applyGame(g: GameView): void {
     const prev = this.game();
     this.game.set(g);
     if (g.mode === 'coop' && !this.watching && (g.status === 'lobby' || g.status === 'en_cours')) {
       this.watch(g.id);
     }
-    const changed =
-      !prev || prev.progress.current !== g.progress.current || prev.status !== g.status;
+    const changed = !prev || prev.status !== g.status;
     if (g.status !== 'lobby' && (changed || !this.dossier())) {
       this.gamesApi.dossier(g.id).subscribe({
-        next: (d) => this.dossier.set(d),
+        next: (d) => {
+          this.dossier.set(d);
+          if (d.hint) this.hint.set(d.hint);
+        },
         error: (err: unknown) => this.actionError.set(errorMessage(err)),
       });
     }
@@ -241,18 +226,17 @@ export class GameRoom implements OnInit {
 /** Phrase du fil d'activité pour un événement d'un coéquipier. */
 function describe(u: GameUpdate): string {
   const who = u.actor?.displayName ?? 'Le back-office';
-  const step = u.position !== undefined ? `l'étape ${u.position + 1}` : 'une étape';
   switch (u.type) {
     case GameUpdateType.PlayerJoined:
       return `${who} a rejoint la partie`;
     case GameUpdateType.Started:
       return `${who} a lancé l'enquête`;
     case GameUpdateType.WrongAnswer:
-      return `${who} a proposé « ${u.answer} » pour ${step} : raté`;
+      return `${who} a proposé « ${u.answer} » : raté`;
     case GameUpdateType.HintUsed:
-      return `${who} a révélé l'indice de ${step}`;
-    case GameUpdateType.StepSolved:
-      return u.finished ? `${who} a résolu l'affaire !` : `${who} a résolu ${step}`;
+      return `${who} a révélé l'indice`;
+    case GameUpdateType.Solved:
+      return `${who} a résolu l'affaire avec « ${u.answer} » !`;
     case GameUpdateType.Abandoned:
       return `${who} a abandonné la partie`;
     case GameUpdateType.Closed:

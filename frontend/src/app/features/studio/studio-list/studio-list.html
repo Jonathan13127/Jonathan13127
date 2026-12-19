@@ -2,7 +2,7 @@
   <div>
     <h1>Studio</h1>
     <p class="muted">
-      Créez les enquêtes, découpez-les en étapes et ajoutez les pièces du dossier.
+      Créez les enquêtes, ajoutez les pièces du dossier et posez la question à résoudre.
     </p>
   </div>
   <button type="button" class="btn btn--primary" (click)="showForm.set(!showForm())">
@@ -28,7 +28,7 @@
         <tr>
           <th>Enquête</th>
           <th>Difficulté</th>
-          <th>Étapes</th>
+          <th>Question</th>
           <th>Médias</th>
           <th>Statut</th>
           <th>Modifiée</th>
@@ -46,7 +46,7 @@
             <td>
               <span class="badge" [attr.data-difficulty]="c.difficulty">{{ c.difficulty }}</span>
             </td>
-            <td>{{ c.stepCount }}</td>
+            <td>{{ c.hasQuestion ? '✓' : '—' }}</td>
             <td>{{ c.assetCount }}</td>
             <td>
               <span class="status" [class.status--on]="c.status === 'Active'">

@@ -4,7 +4,6 @@ import {
   Get,
   HttpCode,
   Param,
-  ParseIntPipe,
   ParseUUIDPipe,
   Post,
 } from '@nestjs/common';
@@ -70,13 +69,9 @@ export class GamesController {
     return this.games.dossier(id, user.id);
   }
 
-  @Get('games/:id/steps/:position/hint')
-  hint(
-    @CurrentUser() user: AuthUser,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Param('position', ParseIntPipe) position: number,
-  ) {
-    return this.games.hint(id, user, position);
+  @Get('games/:id/hint')
+  hint(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.games.hint(id, user);
   }
 
   @Post('games/:id/answer')

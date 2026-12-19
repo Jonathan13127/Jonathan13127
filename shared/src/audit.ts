@@ -40,14 +40,11 @@ export function targetTypeOf(event: AuditEvent): AuditTargetType {
 
 /**
  * Détail d'une mise à jour de dossier (champ `details.action`), pour savoir
- * ce qui a changé : texte de l'enquête, étape, média…
+ * ce qui a changé : texte de l'enquête (question comprise), média…
+ * D'anciennes entrées peuvent porter `etape.*` (étapes supprimées depuis).
  */
 export const CaseChange = {
   Info: 'infos',
-  StepAdded: 'etape.ajout',
-  StepUpdated: 'etape.modification',
-  StepRemoved: 'etape.suppression',
-  StepsReordered: 'etapes.ordre',
   AssetAdded: 'media.ajout',
   AssetUpdated: 'media.modification',
   AssetRemoved: 'media.suppression',

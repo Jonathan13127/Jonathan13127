@@ -9,8 +9,13 @@
       <h1>{{ g.caseFile.title }}</h1>
       <p class="meta">
         {{ g.mode === 'solo' ? '🕵️ Partie solo' : '🤝 Coopération' }} · {{ statusLabels[g.status] }}
-        @if (g.hintsUsed) {
-          · 💡 {{ g.hintsUsed }} indice{{ g.hintsUsed > 1 ? 's' : '' }}
+        @if (g.hintUsed) {
+          · 💡 indice utilisé
+        }
+        @if (g.wrongAttempts) {
+          · ✗ {{ g.wrongAttempts }} mauvaise{{ g.wrongAttempts > 1 ? 's' : '' }} réponse{{
+            g.wrongAttempts > 1 ? 's' : ''
+          }}
         }
       </p>
       <p class="players-inline">
@@ -40,10 +45,6 @@
           }
         }
       </p>
-    </div>
-    <div class="progress progress--lg">
-      <div class="progress__bar" [style.width.%]="g.progress.percent"></div>
-      <span>Étape {{ g.progress.current }}/{{ g.progress.total }}</span>
     </div>
   </header>
 
@@ -99,8 +100,15 @@
       <section class="card banner banner--success">
         <h2>🎉 Affaire résolue !</h2>
         <p>
-          Bouclée le {{ g.completedAt | date: 'dd/MM/yyyy à HH:mm' }}. Le dossier complet reste
-          consultable ci-dessous.
+          @if (g.mode === 'coop' && g.solvedBy) {
+            Trouvée par {{ g.solvedBy.displayName }} le
+          } @else {
+            Bouclée le
+          }
+          {{ g.completedAt | date: 'dd/MM/yyyy à HH:mm' }}.
+          @if (dossier()?.solution; as solution) {
+            Réponse : <strong>{{ solution }}</strong>.
+          }
         </p>
       </section>
     }
@@ -112,72 +120,54 @@
   }
 
   @if (dossier(); as d) {
-    @if (commonAssets().length) {
-      <section class="card">
-        <h3>🗂 Pièces du dossier</h3>
+    <section class="card question-card">
+      <h2>❓ {{ d.question }}</h2>
+
+      @if (hint(); as h) {
+        <p class="alert alert--info">💡 {{ h }}</p>
+      }
+
+      @if (g.status === 'en_cours') {
+        <form class="answer" (ngSubmit)="submitAnswer()">
+          <input
+            name="answer"
+            [ngModel]="answer()"
+            (ngModelChange)="answer.set($event)"
+            placeholder="Votre réponse"
+            autocomplete="off"
+            maxlength="200"
+            aria-label="Votre réponse"
+          />
+          <button type="submit" class="btn btn--primary" [disabled]="busy() || !answer().trim()">
+            Proposer
+          </button>
+          @if (d.hasHint && !hint()) {
+            <button type="button" class="btn btn--ghost" (click)="showHint()">Indice</button>
+          }
+        </form>
+      }
+      @if (feedback(); as f) {
+        <p class="alert" [class.alert--success]="f.ok" [class.alert--error]="!f.ok">
+          {{ f.text }}
+        </p>
+      }
+    </section>
+
+    <section class="card">
+      <h3>🗂 Dossier</h3>
+      @if (d.briefing) {
+        <p class="briefing">{{ d.briefing }}</p>
+      }
+      @if (d.assets.length) {
         <div class="media-grid">
-          @for (a of commonAssets(); track a.id) {
+          @for (a of d.assets; track a.id) {
             <app-asset-viewer [asset]="a" />
           }
         </div>
-      </section>
-    }
-
-    @for (step of d.steps; track step.id) {
-      <section class="card step" [class.step--solved]="step.solved">
-        <header class="step__header">
-          <h3>Étape {{ step.position + 1 }} — {{ step.title }}</h3>
-          @if (step.solved) {
-            <span class="muted">✅ résolue par {{ step.solvedBy?.displayName ?? '—' }}</span>
-          }
-        </header>
-        @if (step.briefing) {
-          <p class="briefing">{{ step.briefing }}</p>
-        }
-
-        @let stepAssets = assetsOf(step.id);
-        @if (stepAssets.length) {
-          <div class="media-grid">
-            @for (a of stepAssets; track a.id) {
-              <app-asset-viewer [asset]="a" />
-            }
-          </div>
-        }
-
-        <p class="question">❓ {{ step.question }}</p>
-
-        @if (hints()[step.position]; as hint) {
-          <p class="alert alert--info">💡 {{ hint }}</p>
-        }
-
-        @if (currentStep()?.id === step.id) {
-          <form class="answer" (ngSubmit)="submitAnswer(step)">
-            <input
-              name="answer"
-              [ngModel]="answer()"
-              (ngModelChange)="answer.set($event)"
-              placeholder="Votre réponse"
-              autocomplete="off"
-              maxlength="200"
-              aria-label="Votre réponse"
-            />
-            <button type="submit" class="btn btn--primary" [disabled]="busy() || !answer().trim()">
-              Proposer
-            </button>
-            @if (step.hasHint && !hints()[step.position]) {
-              <button type="button" class="btn btn--ghost" (click)="showHint(step.position)">
-                Indice
-              </button>
-            }
-          </form>
-          @if (feedback(); as f) {
-            <p class="alert" [class.alert--success]="f.ok" [class.alert--error]="!f.ok">
-              {{ f.text }}
-            </p>
-          }
-        }
-      </section>
-    }
+      } @else if (!d.briefing) {
+        <p class="muted">Aucune pièce dans ce dossier.</p>
+      }
+    </section>
 
     @if (g.status === 'en_cours' && g.isHost) {
       <button type="button" class="btn btn--ghost btn--danger" (click)="abandon()">

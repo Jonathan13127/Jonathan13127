@@ -24,7 +24,7 @@
       <strong>{{ d.stats.casesSolved }}</strong><span>enquêtes bouclées</span>
     </div>
     <div class="stat">
-      <strong>{{ d.stats.stepsSolvedByMe }}</strong><span>étapes résolues par vous</span>
+      <strong>{{ d.stats.solvedByMe }}</strong><span>affaires résolues par vous</span>
     </div>
     <div class="stat">
       <strong>{{ d.stats.coopGames }}</strong><span>parties en coop</span>
@@ -52,13 +52,13 @@
               · {{ statusLabels[g.status] }}
             </p>
           </div>
-          <div
-            class="progress"
-            [attr.aria-label]="'Étape ' + g.progress.current + ' sur ' + g.progress.total"
-          >
-            <div class="progress__bar" [style.width.%]="g.progress.percent"></div>
-            <span>{{ g.progress.current }}/{{ g.progress.total }} étapes</span>
-          </div>
+          @if (g.wrongAttempts) {
+            <span class="muted"
+              >✗ {{ g.wrongAttempts }} essai{{ g.wrongAttempts > 1 ? 's' : '' }} raté{{
+                g.wrongAttempts > 1 ? 's' : ''
+              }}</span
+            >
+          }
         </a>
       } @empty {
         <p class="muted">
@@ -77,7 +77,9 @@
               {{ g.mode === 'solo' ? 'solo' : g.players.length + ' joueurs' }}
             </p>
           </div>
-          <span class="muted">{{ g.progress.current }}/{{ g.progress.total }}</span>
+          @if (g.solvedBy && g.mode === 'coop') {
+            <span class="muted">🔎 {{ g.solvedBy.displayName }}</span>
+          }
         </a>
       } @empty {
         <p class="muted">Vos enquêtes terminées apparaîtront ici.</p>

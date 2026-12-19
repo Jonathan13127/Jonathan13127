@@ -44,16 +44,20 @@ export class GameSession {
   @JoinTable({ name: 'game_session_players' })
   players: User[];
 
-  /** Index de l'étape en cours (= nombre d'étapes validées). */
+  /** Mauvaises réponses données par l'équipe. */
   @Column({ default: 0 })
-  currentStep: number;
+  wrongAttempts: number;
 
-  /** Mauvaises réponses données sur l'étape en cours. */
-  @Column({ default: 0 })
-  currentStepAttempts: number;
+  /** L'indice a été demandé (compté une seule fois pour l'équipe). */
+  @Column({ default: false })
+  hintUsed: boolean;
 
-  @Column({ default: 0 })
-  hintsUsed: number;
+  /** Joueur qui a donné la bonne réponse. */
+  @ManyToOne(() => User, { nullable: true, onDelete: 'SET NULL', eager: true })
+  solvedBy: User | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  solvedById: string | null;
 
   @Column({ type: 'datetime', nullable: true })
   startedAt: Date | null;

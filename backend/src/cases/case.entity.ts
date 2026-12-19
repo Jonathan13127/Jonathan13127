@@ -7,12 +7,13 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import type { CaseAsset } from './case-asset.entity.js';
-import type { CaseStep } from './case-step.entity.js';
 import { CaseStatus, Difficulty, MAX_PLAYERS } from '@enquetes/shared';
 
 /**
- * Une enquête (un « dossier »). Ses médias sont rangés dans le stockage objet
- * sous le préfixe `cases/<id>/`.
+ * Une enquête (un « dossier ») : un texte de présentation, des médias et une
+ * unique question. Les joueurs reçoivent tout le dossier au lancement de la
+ * partie et la résolvent en donnant une des réponses acceptées.
+ * Les médias sont rangés dans le stockage objet sous le préfixe `cases/<id>/`.
  */
 @Entity('cases')
 export class CaseFile {
@@ -25,8 +26,25 @@ export class CaseFile {
   @Column()
   title: string;
 
+  /** Accroche du catalogue, visible avant de jouer. */
   @Column('text')
   summary: string;
+
+  /** Texte du dossier présenté aux joueurs au lancement de la partie. */
+  @Column('text', { default: '' })
+  briefing: string;
+
+  /** Question unique à résoudre ; vide tant que le scénariste ne l'a pas écrite. */
+  @Column('text', { default: '' })
+  question: string;
+
+  /** Réponses acceptées ; jamais envoyées aux joueurs. */
+  @Column('simple-json', { default: '[]' })
+  acceptedAnswers: string[];
+
+  /** Indice optionnel, partagé avec toute l'équipe à la demande. */
+  @Column('text', { nullable: true })
+  hint: string | null;
 
   @Column({ type: 'varchar', length: 16 })
   difficulty: Difficulty;
@@ -54,9 +72,6 @@ export class CaseFile {
   /** Voir CASE_TRANSITIONS pour les changements autorisés. */
   @Column({ type: 'varchar', length: 16, default: CaseStatus.Draft })
   status: CaseStatus;
-
-  @OneToMany('CaseStep', 'caseFile')
-  steps: CaseStep[];
 
   @OneToMany('CaseAsset', 'caseFile')
   assets: CaseAsset[];

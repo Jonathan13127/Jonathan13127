@@ -61,7 +61,6 @@ export interface CaseSummary {
   maxPlayers: number;
   estimatedMinutes: number;
   isPremium: boolean;
-  stepCount: number;
   /** Premium et l'utilisateur n'y a pas accès. */
   locked: boolean;
   /** Coop autorisée pour cette enquête (réglage de l'enquête seul). */
@@ -70,28 +69,10 @@ export interface CaseSummary {
   coopAvailable: boolean;
 }
 
-// ---------- Étapes et médias ----------
-
-/** Étape côté joueur : sans les réponses. */
-export interface PlayerStep {
-  id: string;
-  position: number;
-  title: string;
-  briefing: string;
-  question: string;
-  hasHint: boolean;
-}
-
-/** Étape côté studio : complète. */
-export interface StudioStep extends PlayerStep {
-  acceptedAnswers: string[];
-  hint: string | null;
-}
+// ---------- Médias ----------
 
 export interface AssetView {
   id: string;
-  /** null : média commun à toute l'enquête. */
-  stepId: string | null;
   kind: AssetKind;
   mimeType: string;
   size: number;
@@ -114,15 +95,7 @@ export interface JoinGameInput {
 }
 
 export interface AnswerInput {
-  /** Étape visée : évite qu'une réponse tardive valide l'étape suivante en coop. */
-  position: number;
   answer: string;
-}
-
-export interface GameProgress {
-  current: number;
-  total: number;
-  percent: number;
 }
 
 export interface GameView {
@@ -136,8 +109,12 @@ export interface GameView {
   updatedAt: IsoDate;
   startedAt: IsoDate | null;
   completedAt: IsoDate | null;
-  hintsUsed: number;
-  progress: GameProgress;
+  /** L'indice a été demandé (une fois pour toute l'équipe). */
+  hintUsed: boolean;
+  /** Mauvaises réponses données par l'équipe. */
+  wrongAttempts: number;
+  /** Joueur qui a trouvé la bonne réponse (partie résolue). */
+  solvedBy: PlayerSummary | null;
   caseFile: {
     id: string;
     title: string;
@@ -150,16 +127,18 @@ export interface GameView {
   players: PlayerSummary[];
 }
 
-/** Étape débloquée dans une partie, avec qui l'a résolue. */
-export interface DossierStep extends PlayerStep {
-  solved: boolean;
-  solvedBy: PlayerSummary | null;
-  solvedAt: IsoDate | null;
-}
-
-/** Ce que l'équipe voit : étapes débloquées et leurs médias. */
+/**
+ * Ce que l'équipe voit dès le début de la partie : tout le dossier
+ * (texte et médias) et l'unique question à résoudre, sans les réponses.
+ */
 export interface Dossier {
-  steps: DossierStep[];
+  briefing: string;
+  question: string;
+  hasHint: boolean;
+  /** Texte de l'indice s'il a déjà été demandé, sinon null. */
+  hint: string | null;
+  /** Réponse de référence (première réponse acceptée), révélée une fois l'enquête résolue. */
+  solution: string | null;
   assets: AssetView[];
 }
 
@@ -178,7 +157,8 @@ export interface DashboardStats {
   gamesInProgress: number;
   gamesAbandoned: number;
   coopGames: number;
-  stepsSolvedByMe: number;
+  /** Parties où c'est moi qui ai donné la bonne réponse. */
+  solvedByMe: number;
   casesSolved: number;
   averageSolveMinutes: number | null;
   solvedByDifficulty: Record<Difficulty, number>;
@@ -200,18 +180,13 @@ export interface CaseInput {
   maxPlayers: number;
   estimatedMinutes: number;
   isPremium?: boolean;
-}
-
-export interface StepInput {
-  title: string;
+  /** Texte du dossier présenté aux joueurs au lancement de la partie. */
   briefing?: string;
-  question: string;
-  acceptedAnswers: string[];
+  /** Question unique posée aux joueurs. Requise pour la relecture. */
+  question?: string;
+  /** Au moins une réponse requise pour la relecture ; jamais envoyées aux joueurs. */
+  acceptedAnswers?: string[];
   hint?: string | null;
-}
-
-export interface ReorderStepsInput {
-  stepIds: string[];
 }
 
 export interface ChangeStatusInput {
@@ -224,15 +199,11 @@ export interface UploadRequestInput {
   fileName: string;
   mimeType: string;
   size: number;
-  /** Étape à laquelle rattacher le média ; absent = commun à toute l'enquête. */
-  stepId?: string;
   title?: string;
 }
 
 export interface UpdateAssetInput {
   title?: string;
-  /** null = commun à toute l'enquête. */
-  stepId?: string | null;
 }
 
 /** Réponse à une demande d'envoi : le navigateur envoie le fichier à `uploadUrl`. */
@@ -256,7 +227,8 @@ export interface StudioCase {
   status: CaseStatus;
   statusLabel: string;
   coopEnabled: boolean;
-  stepCount: number;
+  /** Question et au moins une réponse saisies. */
+  hasQuestion: boolean;
   assetCount: number;
   updatedAt: IsoDate;
 }
@@ -264,7 +236,10 @@ export interface StudioCase {
 export interface StudioCaseDetail extends StudioCase {
   /** Statuts vers lesquels l'utilisateur courant peut faire passer le dossier. */
   allowedTransitions?: CaseStatus[];
-  steps: StudioStep[];
+  briefing: string;
+  question: string;
+  acceptedAnswers: string[];
+  hint: string | null;
   assets: AssetView[];
 }
 

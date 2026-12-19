@@ -1,8 +1,22 @@
 # Enquêtes — jeu d'enquêtes criminelles
 
 Jeu web où l'on résout des enquêtes criminelles de difficulté variable (facile → expert),
-en solo ou en coopération (4 joueurs maximum). Chaque enquête est découpée en étapes
-définies par un scénariste ; on débloque l'étape suivante en répondant juste.
+en solo ou en coopération (4 joueurs maximum). Au lancement de la partie, les joueurs
+reçoivent tout le dossier (texte, images, vidéos, documents) et répondent à **une seule
+question** posée par le scénariste.
+
+## Déroulement d'une partie
+
+- Le dossier complet est visible dès le départ : texte de présentation et toutes les pièces.
+- Une seule question. Une réponse est acceptée si elle correspond à l'une des réponses
+  saisies par le scénariste, sans tenir compte de la casse, des accents, de la ponctuation
+  ni des espaces.
+- En coop, n'importe quel joueur peut répondre. La première bonne réponse résout l'enquête
+  pour toute l'équipe ; une réponse arrivée trop tard reçoit `409`.
+- La partie compte les mauvaises réponses (`wrongAttempts`). L'indice optionnel est compté
+  une seule fois (`hintUsed`) et partagé avec toute l'équipe.
+- Une fois l'affaire résolue, la partie indique qui l'a résolue (`solvedBy`) et montre la
+  réponse de référence (la première réponse acceptée).
 
 ## Structure
 
@@ -42,7 +56,7 @@ frontend ; les deux l'importent (`import { CaseStatus } from '@enquetes/shared'`
 |------|--------|
 | `user` | Lance des parties (solo ou coop) et invite par code ou lien |
 | `premium` | Comme `user`, plus les enquêtes premium |
-| `scenariste` | Crée et modifie les enquêtes, leurs étapes et leurs médias (studio) ; les soumet à relecture |
+| `scenariste` | Crée et modifie les enquêtes, leur question et leurs médias (studio) ; les soumet à relecture |
 | `relecteur` | Lit les dossiers soumis, les approuve (publication) ou les renvoie en écriture avec un motif |
 | `admin` | Attribue les rôles, supprime des comptes, active ou désactive les enquêtes ; tous les droits du back-office |
 
@@ -91,7 +105,7 @@ Socket.IO, namespace `/games` (`backend/src/games/games.gateway.ts`) :
    connexion est refusée (`connect_error`).
 2. `game:subscribe` `{ gameId }` : accepté seulement pour un joueur de la partie.
 3. Le serveur envoie `game:update` à chaque action d'un joueur (`PlayerJoined`, `Started`,
-   `WrongAnswer` avec la réponse proposée, `HintUsed` avec l'indice, `StepSolved`,
+   `WrongAnswer` avec la réponse proposée, `HintUsed` avec l'indice, `Solved` avec la bonne réponse,
    `Abandoned`, `Closed` quand le back-office ferme la partie) et `game:presence` (joueurs
    connectés).
 
@@ -113,8 +127,9 @@ rôles autorisés sont dans `shared/src/cases.ts` (`CASE_TRANSITIONS`) :
 | Inactive | Active | admin |
 | Inactive | En cours d'écriture | scénariste, admin |
 
-- Le contenu (infos, étapes, médias) n'est modifiable qu'**en cours d'écriture**.
-- Soumettre ou publier exige au moins une étape et aucun média en cours d'envoi.
+- Le contenu (infos, question, médias) n'est modifiable qu'**en cours d'écriture**.
+- Soumettre ou publier exige une question, au moins une réponse acceptée et aucun média en
+  cours d'envoi.
 - Les joueurs ne voient que les dossiers actifs. Un dossier inactif garde ses parties en
   cours ; le rouvrir en écriture les clôt (abandonnées).
 - Suppression possible seulement en écriture ou inactif.
@@ -127,7 +142,7 @@ Le module `audit` (`backend/src/audit`) tient un journal **en ajout seul** (tabl
 | Événement | Valeur |
 |-----------|--------|
 | Création de dossier | `dossier.creation` |
-| Mise à jour de dossier (infos, étape, média ; détail dans `details.action`) | `dossier.mise_a_jour` |
+| Mise à jour de dossier (infos et question, média ; détail dans `details.action`) | `dossier.mise_a_jour` |
 | Changement de statut (`from`, `to`, `comment`) | `dossier.changement_statut` |
 | Suppression de dossier | `dossier.suppression` |
 | Création de compte | `compte.creation` |
@@ -165,7 +180,7 @@ métadonnées. Une enquête = un « dossier » : préfixe `cases/<id-enquête>/`
 
 - **Envoi** : l'API signe une URL `PUT` à durée limitée, le navigateur envoie directement au
   stockage, puis l'API vérifie le fichier (type, taille) avant de le rendre disponible.
-- **Lecture** : URL `GET` signées (1 h), délivrées uniquement pour les étapes débloquées.
+- **Lecture** : URL `GET` signées (1 h), délivrées aux joueurs d'une partie lancée.
   Le bucket reste privé.
 - **Formats** : PNG/JPEG/WebP (20 Mo), MP4/WebM (1 Go), TXT/Markdown (2 Mo).
 
@@ -183,8 +198,8 @@ ne publie plus d'images.
 | `auth` | Inscription / connexion e-mail + mot de passe (scrypt), JWT, garde globale + `@Roles()` |
 | `users` | Utilisateurs et rôles |
 | `storage` | Client S3 : URL présignées, création du bucket et de sa règle CORS |
-| `cases` | Catalogue des enquêtes, étapes, médias ; enquêtes de démonstration |
-| `games` | Parties solo/coop, progression par étape, indices, tableau de bord, temps réel |
+| `cases` | Catalogue des enquêtes, question, médias ; enquêtes de démonstration |
+| `games` | Parties solo/coop, réponse à la question, indice, tableau de bord, temps réel |
 | `studio` | Back-office des dossiers : édition, cycle de statut |
 | `audit` | Journal des actions sur les dossiers, les comptes et les paramètres |
 | `settings` | Paramètres globaux de l'application (ex. coop) |
@@ -196,11 +211,11 @@ Routes (préfixe `/api`, JWT requis sauf inscription et connexion) :
 - **Catalogue** : `GET /cases?difficulty=` · `GET /cases/:id`
 - **Parties** : `POST /games` · `GET /games` · `GET /games/:id` · `POST /games/join` ·
   `POST /games/:id/start` · `POST /games/:id/abandon` · `GET /games/:id/dossier` ·
-  `GET /games/:id/steps/:position/hint` · `POST /games/:id/answer` · `GET /me/dashboard`
-- **Studio** : `GET|POST /studio/cases` · `GET|PATCH|DELETE /studio/cases/:id` ·
+  `GET /games/:id/hint` · `POST /games/:id/answer` (`{ answer }`) · `GET /me/dashboard`
+- **Studio** : `GET|POST /studio/cases` · `GET|PATCH|DELETE /studio/cases/:id`
+  (infos, `briefing`, `question`, `acceptedAnswers`, `hint`) ·
   `POST /studio/cases/:id/status` (`{ status, comment? }`) ·
-  `POST /studio/cases/:id/steps` · `PUT /studio/cases/:id/steps/order` ·
-  `PATCH|DELETE /studio/steps/:id` · `POST /studio/cases/:id/assets` ·
+  `POST /studio/cases/:id/assets` ·
   `POST /studio/assets/:id/confirm` · `PATCH|DELETE /studio/assets/:id`
 - **Admin** : `GET /admin/users?search=` · `PATCH /admin/users/:id/role` · `DELETE /admin/users/:id` ·
   `PATCH /admin/cases/:id/settings` (`{ coopEnabled }`) · `PATCH /admin/settings` (`{ coopEnabled }`)
