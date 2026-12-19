@@ -149,7 +149,7 @@ describe('API (e2e)', () => {
       caseId = created.body.id;
       expect(created.body).toMatchObject({
         slug: 'le-chat-noir',
-        status: 'en_ecriture',
+        status: 'enEcriture',
       });
 
       await as('scenar')
@@ -231,7 +231,7 @@ describe('API (e2e)', () => {
         .post(`/studio/cases/${caseId}/status`, { status: 'active' })
         .expect(409);
       await as('scenar')
-        .post(`/studio/cases/${caseId}/status`, { status: 'en_relecture' })
+        .post(`/studio/cases/${caseId}/status`, { status: 'enRelecture' })
         .expect(200);
 
       // En relecture, le contenu est figé et reste invisible des joueurs.
@@ -245,17 +245,17 @@ describe('API (e2e)', () => {
 
       const rejected = await as('relec')
         .post(`/studio/cases/${caseId}/status`, {
-          status: 'en_ecriture',
+          status: 'enEcriture',
           comment: "L'indice de l'étape 1 est trop vague",
         })
         .expect(200);
-      expect(rejected.body.status).toBe('en_ecriture');
+      expect(rejected.body.status).toBe('enEcriture');
 
       await as('scenar')
         .patch(`/studio/steps/${stepIds[0]}`, { hint: 'Regardez le tapis' })
         .expect(200);
       await as('scenar')
-        .post(`/studio/cases/${caseId}/status`, { status: 'en_relecture' })
+        .post(`/studio/cases/${caseId}/status`, { status: 'enRelecture' })
         .expect(200);
       const approved = await as('relec')
         .post(`/studio/cases/${caseId}/status`, { status: 'active' })
@@ -362,7 +362,7 @@ describe('API (e2e)', () => {
       await as('bob').get(`/games/${open.body.id}/dossier`).expect(200);
 
       await as('scenar')
-        .post(`/studio/cases/${caseId}/status`, { status: 'en_ecriture' })
+        .post(`/studio/cases/${caseId}/status`, { status: 'enEcriture' })
         .expect(200);
       const closed = await as('bob').get(`/games/${open.body.id}`).expect(200);
       expect(closed.body.status).toBe('abandonnee');
@@ -395,7 +395,7 @@ describe('API (e2e)', () => {
       const chronological = [...items].reverse();
       expect(chronological[0]).toMatchObject({
         actor: { id: ids.scenar, name: 'scenar' },
-        details: { status: 'en_ecriture' },
+        details: { status: 'enEcriture' },
       });
       expect(chronological[3].details).toMatchObject({
         action: 'media.ajout',
@@ -406,8 +406,8 @@ describe('API (e2e)', () => {
       expect(chronological[5]).toMatchObject({
         actor: { id: ids.relec },
         details: {
-          from: 'en_relecture',
-          to: 'en_ecriture',
+          from: 'enRelecture',
+          to: 'enEcriture',
           comment: "L'indice de l'étape 1 est trop vague",
         },
       });
@@ -417,7 +417,7 @@ describe('API (e2e)', () => {
       });
       expect(chronological[10].details).toMatchObject({
         from: 'inactive',
-        to: 'en_ecriture',
+        to: 'enEcriture',
         gamesAbandoned: 1,
       });
       for (const item of items) {

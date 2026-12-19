@@ -10,14 +10,14 @@
         {{ d.assets.length }} média{{ d.assets.length > 1 ? 's' : '' }}
       </p>
     </div>
-    @if (d.status === 'en_ecriture' || d.status === 'inactive') {
+    @if (d.status === 'enEcriture' || d.status === 'inactive') {
       <button type="button" class="btn btn--ghost btn--danger" (click)="deleteCase()">
         Supprimer
       </button>
     }
   </header>
 
-  @if (d.status === 'en_ecriture') {
+  @if (d.status === 'enEcriture') {
     <p class="alert alert--info">
       En cours d'écriture : soumettez le dossier à relecture pour qu'il soit publié.
     </p>

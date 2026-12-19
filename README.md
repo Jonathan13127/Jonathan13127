@@ -28,7 +28,7 @@ En coop, seul l'hôte doit avoir accès à une enquête premium ; ses invités l
 
 ## Cycle de vie d'un dossier
 
-Statuts : `en_ecriture` → `en_relecture` → `active` ⇄ `inactive`. Les transitions et les
+Statuts : `enEcriture` → `enRelecture` → `active` ⇄ `inactive`. Les transitions et les
 rôles autorisés sont dans `backend/src/cases/case-status.ts` (`CASE_TRANSITIONS`) :
 
 | De | Vers | Qui |
