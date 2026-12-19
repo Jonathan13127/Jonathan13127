@@ -1,4 +1,4 @@
-# Enquêtes — jeu d'enquêtes criminelles
+# RedThread — jeu d'enquêtes criminelles
 
 Jeu web où l'on résout des enquêtes criminelles de difficulté variable (facile → expert),
 en solo ou en coopération (4 joueurs maximum). Au lancement de la partie, les joueurs

@@ -4,18 +4,18 @@ import { authGuard, guestGuard, roleGuard } from './core/auth/auth.guards';
 export const routes: Routes = [
   {
     path: '',
-    title: 'Enquêtes — Résolvez des affaires criminelles',
+    title: 'RedThread — Résolvez des affaires criminelles',
     loadComponent: () => import('./features/home/home').then((m) => m.Home),
   },
   {
     path: 'connexion',
-    title: 'Connexion — Enquêtes',
+    title: 'Connexion — RedThread',
     canActivate: [guestGuard],
     loadComponent: () => import('./features/auth/login/login').then((m) => m.Login),
   },
   {
     path: 'inscription',
-    title: 'Inscription — Enquêtes',
+    title: 'Inscription — RedThread',
     canActivate: [guestGuard],
     loadComponent: () => import('./features/auth/register/register').then((m) => m.Register),
   },
@@ -25,34 +25,34 @@ export const routes: Routes = [
     children: [
       {
         path: 'tableau-de-bord',
-        title: 'Tableau de bord — Enquêtes',
+        title: 'Tableau de bord — RedThread',
         loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard),
       },
       {
         path: 'enquetes',
-        title: 'Enquêtes disponibles',
+        title: 'Enquêtes disponibles — RedThread',
         loadComponent: () => import('./features/cases/case-list/case-list').then((m) => m.CaseList),
       },
       {
         path: 'enquetes/:id',
-        title: 'Dossier — Enquêtes',
+        title: 'Dossier — RedThread',
         loadComponent: () =>
           import('./features/cases/case-detail/case-detail').then((m) => m.CaseDetail),
       },
       { path: 'parties', redirectTo: 'tableau-de-bord' },
       {
         path: 'parties/:id',
-        title: 'Partie — Enquêtes',
+        title: 'Partie — RedThread',
         loadComponent: () => import('./features/games/game-room/game-room').then((m) => m.GameRoom),
       },
       {
         path: 'rejoindre/:code',
-        title: 'Rejoindre une partie — Enquêtes',
+        title: 'Rejoindre une partie — RedThread',
         loadComponent: () => import('./features/games/join/join').then((m) => m.Join),
       },
       {
         path: 'studio',
-        title: 'Studio — Enquêtes',
+        title: 'Studio — RedThread',
         canActivate: [roleGuard('scenariste', 'editeur', 'admin')],
         children: [
           {
@@ -69,7 +69,7 @@ export const routes: Routes = [
       },
       {
         path: 'admin',
-        title: 'Administration — Enquêtes',
+        title: 'Administration — RedThread',
         canActivate: [roleGuard('admin')],
         loadComponent: () => import('./features/admin/admin').then((m) => m.Admin),
       },
