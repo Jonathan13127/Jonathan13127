@@ -139,19 +139,21 @@ ajouter l'adaptateur Redis de Socket.IO.
 
 ## Cycle de vie d'un dossier
 
-Statuts : `EnEcriture` → `EnRelecture` → `Active` ⇄ `Inactive`. Les transitions et les
+Statuts : `EnEcriture` → `EnRelecture` → `Inactive` ⇄ `Active`. Les transitions et les
 rôles autorisés sont dans `shared/src/cases.ts` (`CASE_TRANSITIONS`) :
 
 | De | Vers | Qui |
 |----|------|-----|
 | En cours d'écriture | En attente de relecture | scénariste, admin |
 | En attente de relecture | En cours d'écriture (retrait ou refus) | scénariste, relecteur, admin |
-| En attente de relecture | Active | relecteur, admin |
-| Active | Inactive | admin |
-| Inactive | Active | admin |
+| En attente de relecture | Inactive (approbation) | relecteur, admin |
+| Inactive | Active (publication) | admin |
+| Active | Inactive (retrait du catalogue) | admin |
 | Inactive | En cours d'écriture | scénariste, admin |
 
 - Le contenu (infos, question, médias) n'est modifiable qu'**en cours d'écriture**.
+- Un dossier approuvé n'est pas publié : il passe **inactif**, et seul l'admin le met en
+  ligne. Aucun chemin ne mène à « Active » sans relecture.
 - Soumettre ou publier exige une question, au moins une réponse acceptée et aucun média en
   cours d'envoi.
 - Les joueurs ne voient que les dossiers actifs. Un dossier inactif garde ses parties en

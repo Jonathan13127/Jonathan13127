@@ -17,11 +17,14 @@ export const MAX_PLAYERS = 4;
 export const CaseStatus = {
   /** Le scénariste écrit : seul état où le contenu est modifiable. */
   Draft: 'EnEcriture',
-  /** Soumis : un relecteur l'approuve (activation) ou le renvoie en écriture. */
+  /** Soumis : un relecteur l'approuve (il passe inactif) ou le renvoie en écriture. */
   InReview: 'EnRelecture',
   /** Publié : visible et jouable par les joueurs. */
   Active: 'Active',
-  /** Retiré du catalogue ; les parties déjà lancées continuent. */
+  /**
+   * Approuvé mais hors catalogue : l'admin le publie quand il le décide.
+   * Un dossier retiré du catalogue revient ici ; ses parties déjà lancées continuent.
+   */
   Inactive: 'Inactive',
 } as const;
 export type CaseStatus = (typeof CaseStatus)[keyof typeof CaseStatus];
@@ -47,12 +50,14 @@ export const CASE_TRANSITIONS: Record<
   [CaseStatus.InReview]: {
     // Renvoi en écriture : retrait par le scénariste ou refus du relecteur.
     [CaseStatus.Draft]: [Role.Scenarist, Role.Reviewer, Role.Admin],
-    [CaseStatus.Active]: [Role.Reviewer, Role.Admin],
+    // Approbation : le dossier est prêt mais pas encore publié.
+    [CaseStatus.Inactive]: [Role.Reviewer, Role.Admin],
   },
   [CaseStatus.Active]: {
     [CaseStatus.Inactive]: [Role.Admin],
   },
   [CaseStatus.Inactive]: {
+    // Publication (ou republication) : seul l'admin met en ligne.
     [CaseStatus.Active]: [Role.Admin],
     // Réouverture pour retravailler le dossier (il repassera en relecture).
     [CaseStatus.Draft]: [Role.Scenarist, Role.Admin],

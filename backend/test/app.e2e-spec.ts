@@ -244,8 +244,9 @@ describe('API (e2e)', () => {
         .patch(`/studio/cases/${caseId}`, { hint: 'Regardez le tapis' })
         .expect(409);
       await as('alice').get(`/cases/${caseId}`).expect(404);
+      // Le scénariste ne peut pas approuver son propre dossier.
       await as('scenar')
-        .post(`/studio/cases/${caseId}/status`, { status: 'Active' })
+        .post(`/studio/cases/${caseId}/status`, { status: 'Inactive' })
         .expect(403);
 
       const rejected = await as('relec')
@@ -262,13 +263,25 @@ describe('API (e2e)', () => {
       await as('scenar')
         .post(`/studio/cases/${caseId}/status`, { status: 'EnRelecture' })
         .expect(200);
-      const approved = await as('relec')
+      // L'approbation ne publie pas : le dossier attend, inactif, que l'admin le mette en ligne.
+      await as('relec')
         .post(`/studio/cases/${caseId}/status`, { status: 'Active' })
+        .expect(409);
+      const approved = await as('relec')
+        .post(`/studio/cases/${caseId}/status`, { status: 'Inactive' })
         .expect(200);
       expect(approved.body).toMatchObject({
-        status: 'Active',
+        status: 'Inactive',
         allowedTransitions: [],
       });
+      await as('alice').get(`/cases/${caseId}`).expect(404);
+      await as('scenar')
+        .post(`/studio/cases/${caseId}/status`, { status: 'Active' })
+        .expect(403);
+      const published = await as('admin')
+        .post(`/studio/cases/${caseId}/status`, { status: 'Active' })
+        .expect(200);
+      expect(published.body.status).toBe('Active');
 
       const detail = await as('alice').get(`/cases/${caseId}`).expect(200);
       expect(detail.body).toMatchObject({ locked: false });
@@ -405,12 +418,13 @@ describe('API (e2e)', () => {
         'dossier.changement_statut', // refus
         'dossier.mise_a_jour', // indice corrigé
         'dossier.changement_statut', // nouvelle soumission
-        'dossier.changement_statut', // approbation
+        'dossier.changement_statut', // approbation (inactive)
+        'dossier.changement_statut', // publication par l'admin
         'dossier.changement_statut', // désactivation
         'dossier.changement_statut', // réouverture
         'dossier.suppression',
       ]);
-      expect(total).toBe(11);
+      expect(total).toBe(12);
 
       const chronological = [...items].reverse();
       expect(chronological[0]).toMatchObject({
@@ -441,7 +455,15 @@ describe('API (e2e)', () => {
         action: 'infos',
         changes: { hint: { from: 'Cherchez bien', to: 'Regardez le tapis' } },
       });
-      expect(chronological[9].details).toMatchObject({
+      expect(chronological[7]).toMatchObject({
+        actor: { id: ids.relec },
+        details: { from: 'EnRelecture', to: 'Inactive' },
+      });
+      expect(chronological[8]).toMatchObject({
+        actor: { id: ids.admin },
+        details: { from: 'Inactive', to: 'Active' },
+      });
+      expect(chronological[10].details).toMatchObject({
         from: 'Inactive',
         to: 'EnEcriture',
         gamesAbandoned: 1,
@@ -459,7 +481,7 @@ describe('API (e2e)', () => {
           `/audit?targetId=${caseId}&event=dossier.changement_statut&limit=2`,
         )
         .expect(200);
-      expect(statusOnly.body).toMatchObject({ total: 6, limit: 2 });
+      expect(statusOnly.body).toMatchObject({ total: 7, limit: 2 });
       expect(statusOnly.body.items).toHaveLength(2);
     });
 
