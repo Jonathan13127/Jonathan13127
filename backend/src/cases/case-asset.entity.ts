@@ -5,15 +5,9 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
-import { AssetKind } from './asset-types.js';
+import { AssetKind, AssetStatus } from '@enquetes/shared';
 import { CaseStep } from './case-step.entity.js';
 import { CaseFile } from './case.entity.js';
-
-export enum AssetStatus {
-  /** URL d'envoi émise, fichier pas encore confirmé. */
-  Pending = 'pending',
-  Ready = 'ready',
-}
 
 /**
  * Un média (image, vidéo, texte) d'une enquête. Le fichier est dans le stockage

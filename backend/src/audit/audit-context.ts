@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { Role } from '@enquetes/shared';
 
 /** Personne à l'origine d'une action journalisée. */
 export interface AuditActor {
@@ -6,7 +7,7 @@ export interface AuditActor {
   id: string | null;
   name: string;
   email: string | null;
-  role: string | null;
+  role: Role | null;
 }
 
 export const SYSTEM_ACTOR: AuditActor = {

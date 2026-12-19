@@ -9,9 +9,9 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
-import { Difficulty, MAX_PLAYERS } from '../../cases/case.entity.js';
+import { type CaseInput, Difficulty, MAX_PLAYERS } from '@enquetes/shared';
 
-export class CreateCaseDto {
+export class CreateCaseDto implements CaseInput {
   @IsString()
   @MinLength(3)
   @MaxLength(120)
@@ -44,7 +44,7 @@ export class CreateCaseDto {
   isPremium?: boolean;
 }
 
-export class UpdateCaseDto {
+export class UpdateCaseDto implements Partial<CaseInput> {
   @IsOptional()
   @IsString()
   @MinLength(3)

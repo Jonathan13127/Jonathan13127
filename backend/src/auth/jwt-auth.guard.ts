@@ -8,7 +8,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
-import type { Role } from '../users/role.js';
+import type { Role } from '@enquetes/shared';
 import { UsersService } from '../users/users.service.js';
 import type { AuthUser, JwtPayload } from './current-user.decorator.js';
 import { IS_PUBLIC_KEY } from './public.decorator.js';

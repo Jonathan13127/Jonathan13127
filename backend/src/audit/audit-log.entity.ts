@@ -1,5 +1,5 @@
 import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
-import { AuditEvent, AuditTargetType } from './audit-event.js';
+import { AuditEvent, AuditTargetType, Role } from '@enquetes/shared';
 
 export type AuditDetails = Record<string, unknown>;
 
@@ -47,7 +47,7 @@ export class AuditLog {
   actorEmail: string | null;
 
   @Column({ type: 'varchar', length: 16, nullable: true })
-  actorRole: string | null;
+  actorRole: Role | null;
 
   /** Ce qui a changé : ancien/nouveau statut, champs modifiés, média… */
   @Column({ type: 'simple-json', nullable: true })

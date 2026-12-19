@@ -3,9 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Like, Not, Repository } from 'typeorm';
 import { SYSTEM_ACTOR, type AuditActor } from '../audit/audit-context.js';
-import { AuditEvent } from '../audit/audit-event.js';
+import { AuditEvent, Role } from '@enquetes/shared';
 import { AuditService } from '../audit/audit.service.js';
-import { Role } from './role.js';
 import { User } from './user.entity.js';
 
 @Injectable()

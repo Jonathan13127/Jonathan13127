@@ -8,26 +8,32 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
-import { AuditEvent, CaseChange } from '../audit/audit-event.js';
+import {
+  ALLOWED_MIME_TYPES,
+  allowedTransitions,
+  AssetStatus,
+  AuditEvent,
+  CASE_STATUS_LABELS,
+  CASE_TRANSITIONS,
+  CaseChange,
+  CaseStatus,
+  DELETABLE_STATUSES,
+  GameStatus,
+  Role,
+  type StudioCase,
+  type StudioCaseDetail,
+  type UploadTicket,
+} from '@enquetes/shared';
 import { AuditDetails } from '../audit/audit-log.entity.js';
 import { AuditService } from '../audit/audit.service.js';
 import { diffFields } from '../audit/diff.js';
-import { ALLOWED_MIME_TYPES } from '../cases/asset-types.js';
-import { AssetStatus, CaseAsset } from '../cases/case-asset.entity.js';
+import { CaseAsset } from '../cases/case-asset.entity.js';
 import { CaseStep } from '../cases/case-step.entity.js';
-import {
-  allowedTransitions,
-  CASE_STATUS_LABELS,
-  CASE_TRANSITIONS,
-  CaseStatus,
-  DELETABLE_STATUSES,
-} from '../cases/case-status.js';
 import { CaseFile, caseStoragePrefix } from '../cases/case.entity.js';
 import { countByCase } from '../cases/cases.service.js';
 import { toAssetView, toStudioStep } from '../cases/serializers.js';
-import { GameSession, GameStatus } from '../games/game-session.entity.js';
+import { GameSession } from '../games/game-session.entity.js';
 import { StorageService } from '../storage/storage.service.js';
-import { Role } from '../users/role.js';
 import { CreateCaseDto, UpdateCaseDto } from './dto/case.dto.js';
 import { RequestUploadDto, UpdateAssetDto } from './dto/asset.dto.js';
 import { CreateStepDto, UpdateStepDto } from './dto/step.dto.js';
@@ -45,7 +51,7 @@ export class StudioService {
 
   // ---------- Enquêtes ----------
 
-  async list() {
+  async list(): Promise<StudioCase[]> {
     const list = await this.cases.find({ order: { updatedAt: 'DESC' } });
     const ids = list.map((c) => c.id);
     const [steps, assets] = await Promise.all([
@@ -63,7 +69,7 @@ export class StudioService {
   }
 
   /** Dossier complet ; avec un rôle, indique aussi les statuts accessibles. */
-  async get(id: string, role?: Role) {
+  async get(id: string, role?: Role): Promise<StudioCaseDetail> {
     const caseFile = await this.findCase(id);
     const [steps, assets] = await Promise.all([
       this.steps.find({
@@ -350,7 +356,10 @@ export class StudioService {
    * envoie le fichier directement au stockage, puis appelle confirmAsset().
    * Rien n'est journalisé tant que le fichier n'est pas confirmé.
    */
-  async requestUpload(caseId: string, dto: RequestUploadDto) {
+  async requestUpload(
+    caseId: string,
+    dto: RequestUploadDto,
+  ): Promise<UploadTicket> {
     await this.findEditableCase(caseId);
     const type = ALLOWED_MIME_TYPES[dto.mimeType];
     if (dto.size > type.maxSize) {
@@ -568,7 +577,7 @@ function assertPlayers(min: number, max: number) {
 
 function toStudioCaseSummary(
   c: CaseFile & { stepCount?: number; assetCount?: number },
-) {
+): StudioCase {
   return {
     id: c.id,
     slug: c.slug,
@@ -583,7 +592,7 @@ function toStudioCaseSummary(
     statusLabel: CASE_STATUS_LABELS[c.status],
     stepCount: c.stepCount ?? 0,
     assetCount: c.assetCount ?? 0,
-    updatedAt: c.updatedAt,
+    updatedAt: c.updatedAt.toISOString(),
   };
 }
 

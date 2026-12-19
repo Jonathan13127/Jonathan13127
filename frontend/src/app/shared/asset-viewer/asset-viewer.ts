@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Component, inject, input } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { of } from 'rxjs';
-import { Asset } from '../../core/models';
+import { AssetView } from '@enquetes/shared';
 
 /** Affiche une pièce du dossier : image, vidéo ou texte (lu depuis le stockage). */
 @Component({
@@ -36,7 +36,7 @@ import { Asset } from '../../core/models';
 export class AssetViewer {
   private readonly http = inject(HttpClient);
 
-  readonly asset = input.required<Asset>();
+  readonly asset = input.required<AssetView>();
 
   /** Texte affiché tel quel (jamais interprété en HTML). */
   protected readonly text = rxResource({

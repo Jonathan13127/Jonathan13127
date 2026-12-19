@@ -15,14 +15,16 @@ import {
   MoreThanOrEqual,
   Repository,
 } from 'typeorm';
-import { Role } from '../users/role.js';
-import { AuditActor, currentActor } from './audit-context.js';
 import {
   AUDIT_EVENT_LABELS,
   AuditEvent,
+  type AuditEntryView,
   AuditTargetType,
+  type Page,
+  Role,
   targetTypeOf,
-} from './audit-event.js';
+} from '@enquetes/shared';
+import { AuditActor, currentActor } from './audit-context.js';
 import { AuditDetails, AuditLog } from './audit-log.entity.js';
 import { AuditQuery } from './dto/audit-query.dto.js';
 
@@ -102,7 +104,10 @@ export class AuditService implements OnModuleInit {
    * Recherche dans le journal, du plus récent au plus ancien. Hors admin,
    * seuls les événements de dossier sont visibles.
    */
-  async search(query: AuditQuery, viewerRole: Role) {
+  async search(
+    query: AuditQuery,
+    viewerRole: Role,
+  ): Promise<Page<AuditEntryView>> {
     let targetType = query.targetType;
     if (viewerRole !== Role.Admin) {
       if (
@@ -142,12 +147,12 @@ export class AuditService implements OnModuleInit {
   }
 }
 
-export function toAuditView(log: AuditLog) {
+export function toAuditView(log: AuditLog): AuditEntryView {
   return {
     id: log.id,
-    occurredAt: log.occurredAt,
+    occurredAt: log.occurredAt.toISOString(),
     event: log.event,
-    eventLabel: AUDIT_EVENT_LABELS[log.event] ?? log.event,
+    eventLabel: AUDIT_EVENT_LABELS[log.event],
     targetType: log.targetType,
     targetId: log.targetId,
     targetLabel: log.targetLabel,

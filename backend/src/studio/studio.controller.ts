@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator.js';
 import { Roles } from '../auth/roles.decorator.js';
-import { Role } from '../users/role.js';
+import { Role } from '@enquetes/shared';
 import { RequestUploadDto, UpdateAssetDto } from './dto/asset.dto.js';
 import { CreateCaseDto, UpdateCaseDto } from './dto/case.dto.js';
 import {

@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { Role } from '../models';
+import { Role } from '@enquetes/shared';
 import { AuthService } from './auth.service';
 
 /** Réservé aux utilisateurs connectés. */

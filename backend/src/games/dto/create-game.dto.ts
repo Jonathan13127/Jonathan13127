@@ -1,7 +1,7 @@
 import { IsEnum, IsUUID } from 'class-validator';
-import { GameMode } from '../game-session.entity.js';
+import { type CreateGameInput, GameMode } from '@enquetes/shared';
 
-export class CreateGameDto {
+export class CreateGameDto implements CreateGameInput {
   @IsUUID()
   caseId: string;
 

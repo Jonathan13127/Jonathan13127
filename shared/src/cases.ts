@@ -1,16 +1,30 @@
-import { Role } from '../users/role.js';
+import { Role } from './roles.js';
 
-/** Cycle de vie d'un dossier (enquête). */
-export enum CaseStatus {
+export const Difficulty = {
+  Easy: 'facile',
+  Medium: 'moyen',
+  Hard: 'difficile',
+  Expert: 'expert',
+} as const;
+export type Difficulty = (typeof Difficulty)[keyof typeof Difficulty];
+
+export const DIFFICULTIES: readonly Difficulty[] = Object.values(Difficulty);
+
+/** Nombre maximum de joueurs dans une partie. */
+export const MAX_PLAYERS = 4;
+
+/** Cycle de vie d'un dossier (enquête). Valeur stockée en base. */
+export const CaseStatus = {
   /** Le scénariste écrit : seul état où le contenu est modifiable. */
-  Draft = 'EnEcriture',
+  Draft: 'EnEcriture',
   /** Soumis : un relecteur l'approuve (activation) ou le renvoie en écriture. */
-  InReview = 'EnRelecture',
+  InReview: 'EnRelecture',
   /** Publié : visible et jouable par les joueurs. */
-  Active = 'Active',
+  Active: 'Active',
   /** Retiré du catalogue ; les parties déjà lancées continuent. */
-  Inactive = 'Inactive',
-}
+  Inactive: 'Inactive',
+} as const;
+export type CaseStatus = (typeof CaseStatus)[keyof typeof CaseStatus];
 
 export const CASE_STATUS_LABELS: Record<CaseStatus, string> = {
   [CaseStatus.Draft]: "En cours d'écriture",
@@ -45,10 +59,11 @@ export const CASE_TRANSITIONS: Record<
   },
 };
 
+/** Statuts vers lesquels `role` peut faire passer un dossier au statut `from`. */
 export function allowedTransitions(from: CaseStatus, role: Role): CaseStatus[] {
-  return Object.entries(CASE_TRANSITIONS[from])
-    .filter(([, roles]) => roles.includes(role))
-    .map(([to]) => to as CaseStatus);
+  return (Object.keys(CASE_TRANSITIONS[from]) as CaseStatus[]).filter(
+    (to) => CASE_TRANSITIONS[from][to]?.includes(role) ?? false,
+  );
 }
 
 /** Statuts depuis lesquels un dossier peut être supprimé. */

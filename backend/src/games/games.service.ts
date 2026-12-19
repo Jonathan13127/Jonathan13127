@@ -9,15 +9,26 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomInt } from 'node:crypto';
 import { Repository } from 'typeorm';
 import { isAcceptedAnswer } from '../cases/answers.js';
-import { MAX_PLAYERS } from '../cases/case.entity.js';
 import { CasesService } from '../cases/cases.service.js';
 import { toPlayerStep } from '../cases/serializers.js';
 import type { AuthUser } from '../auth/current-user.decorator.js';
 import { toPlayerSummary, User } from '../users/user.entity.js';
 import { AnswerDto } from './dto/answer.dto.js';
 import { CreateGameDto } from './dto/create-game.dto.js';
-import { GameMode, GameSession, GameStatus } from './game-session.entity.js';
+import { GameSession } from './game-session.entity.js';
 import { GameStepProgress } from './game-step-progress.entity.js';
+import {
+  type AnswerResult,
+  type Dashboard,
+  DIFFICULTIES,
+  type Difficulty,
+  type Dossier,
+  GameMode,
+  GameStatus,
+  type GameView,
+  type HintResult,
+  MAX_PLAYERS,
+} from '@enquetes/shared';
 
 // Sans caractères ambigus (0/O, 1/I).
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -119,7 +130,7 @@ export class GamesService {
    * Le dossier tel que les joueurs le voient : étapes débloquées (sans les
    * réponses), médias communs et médias des étapes débloquées.
    */
-  async dossier(id: string, userId: string) {
+  async dossier(id: string, userId: string): Promise<Dossier> {
     const game = await this.findForPlayer(id, userId);
     if (game.status === GameStatus.Lobby) {
       throw new BadRequestException("La partie n'a pas encore commencé");
@@ -142,7 +153,7 @@ export class GamesService {
           ...toPlayerStep(s),
           solved: !!p,
           solvedBy: p?.completedBy ? toPlayerSummary(p.completedBy) : null,
-          solvedAt: p?.completedAt ?? null,
+          solvedAt: p?.completedAt.toISOString() ?? null,
         };
       }),
       assets: await this.cases.assetViews(
@@ -152,7 +163,11 @@ export class GamesService {
     };
   }
 
-  async hint(id: string, userId: string, position: number) {
+  async hint(
+    id: string,
+    userId: string,
+    position: number,
+  ): Promise<HintResult> {
     const game = await this.findForPlayer(id, userId);
     const step = (await this.cases.stepsOf(game.caseFileId))[position];
     if (
@@ -172,7 +187,11 @@ export class GamesService {
   }
 
   /** Propose une réponse pour l'étape en cours. */
-  async answer(id: string, userId: string, dto: AnswerDto) {
+  async answer(
+    id: string,
+    userId: string,
+    dto: AnswerDto,
+  ): Promise<AnswerResult> {
     const game = await this.findForPlayer(id, userId);
     if (game.status !== GameStatus.InProgress) {
       throw new BadRequestException("La partie n'est pas en cours");
@@ -227,19 +246,16 @@ export class GamesService {
   }
 
   /** Tableau de bord : statistiques et parties de l'utilisateur. */
-  async dashboard(userId: string) {
+  async dashboard(userId: string): Promise<Dashboard> {
     const games = await this.gamesOf(userId);
     const solved = games.filter((g) => g.status === GameStatus.Solved);
     const durations = solved
       .filter((g) => g.startedAt && g.completedAt)
       .map((g) => (g.completedAt!.getTime() - g.startedAt!.getTime()) / 60_000);
     const solvedCases = new Map(solved.map((g) => [g.caseFileId, g.caseFile]));
-    const solvedByDifficulty: Record<string, number> = {
-      facile: 0,
-      moyen: 0,
-      difficile: 0,
-      expert: 0,
-    };
+    const solvedByDifficulty = Object.fromEntries(
+      DIFFICULTIES.map((d) => [d, 0]),
+    ) as Record<Difficulty, number>;
     for (const c of solvedCases.values()) solvedByDifficulty[c.difficulty]++;
 
     const active = games.filter(
@@ -298,7 +314,7 @@ export class GamesService {
     return game;
   }
 
-  private async view(game: GameSession, userId: string) {
+  private async view(game: GameSession, userId: string): Promise<GameView> {
     const total = await this.cases.countSteps(game.caseFileId);
     const c = game.caseFile;
     return {
@@ -308,10 +324,10 @@ export class GamesService {
       joinCode: game.joinCode,
       isHost: game.hostId === userId,
       maxPlayers: maxPlayers(game),
-      createdAt: game.createdAt,
-      updatedAt: game.updatedAt,
-      startedAt: game.startedAt,
-      completedAt: game.completedAt,
+      createdAt: game.createdAt.toISOString(),
+      updatedAt: game.updatedAt.toISOString(),
+      startedAt: game.startedAt?.toISOString() ?? null,
+      completedAt: game.completedAt?.toISOString() ?? null,
       hintsUsed: game.hintsUsed,
       progress: {
         current: Math.min(game.currentStep, total),

@@ -1,7 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
-import { ROLE_LABELS } from '../../core/models';
+import { ROLE_LABELS } from '@enquetes/shared';
 
 @Component({
   selector: 'app-header',

@@ -1,6 +1,7 @@
 import { IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
+import type { RegisterInput } from '@enquetes/shared';
 
-export class RegisterDto {
+export class RegisterDto implements RegisterInput {
   @IsEmail({}, { message: 'Adresse e-mail invalide' })
   @MaxLength(254)
   email: string;

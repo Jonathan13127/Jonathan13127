@@ -8,8 +8,9 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import type { ReorderStepsInput, StepInput } from '@enquetes/shared';
 
-export class CreateStepDto {
+export class CreateStepDto implements StepInput {
   @IsString()
   @MinLength(1)
   @MaxLength(120)
@@ -39,7 +40,7 @@ export class CreateStepDto {
   hint?: string | null;
 }
 
-export class UpdateStepDto {
+export class UpdateStepDto implements Partial<StepInput> {
   @IsOptional()
   @IsString()
   @MinLength(1)
@@ -72,7 +73,7 @@ export class UpdateStepDto {
   hint?: string | null;
 }
 
-export class ReorderStepsDto {
+export class ReorderStepsDto implements ReorderStepsInput {
   @IsArray()
   @IsUUID('all', { each: true })
   stepIds: string[];

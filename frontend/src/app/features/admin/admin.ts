@@ -5,7 +5,7 @@ import { AdminService } from '../../core/api/admin.service';
 import { errorMessage } from '../../core/api/error-message';
 import { StudioService } from '../../core/api/studio.service';
 import { AuthService } from '../../core/auth/auth.service';
-import { Role, ROLE_LABELS, ROLES, StudioCase, User } from '../../core/models';
+import { Role, ROLE_LABELS, ROLES, StudioCase, PublicUser } from '@enquetes/shared';
 
 @Component({
   selector: 'app-admin',
@@ -35,7 +35,7 @@ export class Admin {
     (tab === 'users' ? this.users : this.cases).reload();
   }
 
-  setRole(user: User, role: Role): void {
+  setRole(user: PublicUser, role: Role): void {
     this.error.set(null);
     this.adminApi.setRole(user.id, role).subscribe({
       next: (updated) =>

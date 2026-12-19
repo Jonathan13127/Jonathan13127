@@ -8,17 +8,7 @@ import {
 } from 'typeorm';
 import type { CaseAsset } from './case-asset.entity.js';
 import type { CaseStep } from './case-step.entity.js';
-import { CaseStatus } from './case-status.js';
-
-export enum Difficulty {
-  Easy = 'facile',
-  Medium = 'moyen',
-  Hard = 'difficile',
-  Expert = 'expert',
-}
-
-/** Nombre maximum de joueurs dans une partie. */
-export const MAX_PLAYERS = 4;
+import { CaseStatus, Difficulty, MAX_PLAYERS } from '@enquetes/shared';
 
 /**
  * Une enquête (un « dossier »). Ses médias sont rangés dans le stockage objet

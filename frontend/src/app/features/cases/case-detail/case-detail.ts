@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { CasesService } from '../../../core/api/cases.service';
 import { errorMessage } from '../../../core/api/error-message';
 import { GamesService } from '../../../core/api/games.service';
-import { GameMode } from '../../../core/models';
+import { GameMode } from '@enquetes/shared';
 
 @Component({
   selector: 'app-case-detail',

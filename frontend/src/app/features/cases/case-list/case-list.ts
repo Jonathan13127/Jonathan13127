@@ -3,7 +3,7 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { catchError, of, switchMap } from 'rxjs';
 import { CasesService } from '../../../core/api/cases.service';
-import { CaseSummary, Difficulty, DIFFICULTIES } from '../../../core/models';
+import { CaseSummary, Difficulty, DIFFICULTIES } from '@enquetes/shared';
 
 @Component({
   selector: 'app-case-list',

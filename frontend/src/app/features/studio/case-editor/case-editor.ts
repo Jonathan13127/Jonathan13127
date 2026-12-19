@@ -6,12 +6,12 @@ import { Observable } from 'rxjs';
 import { errorMessage } from '../../../core/api/error-message';
 import { StudioService } from '../../../core/api/studio.service';
 import {
-  ACCEPTED_FILE_TYPES,
-  Asset,
+  ALLOWED_MIME_TYPES,
+  AssetView,
   StepInput,
   StudioCaseDetail,
   StudioStep,
-} from '../../../core/models';
+} from '@enquetes/shared';
 import { AssetViewer } from '../../../shared/asset-viewer/asset-viewer';
 import { CaseFields } from '../case-fields';
 import { createCaseForm } from '../case-form';
@@ -49,9 +49,9 @@ export class CaseEditor implements OnInit {
     hint: ['', Validators.maxLength(1000)],
   });
 
-  protected readonly acceptedTypes = Object.keys(ACCEPTED_FILE_TYPES).join(',') + ',.md';
-  protected readonly typeHelp = Object.values(ACCEPTED_FILE_TYPES)
-    .map((t) => `${t.label} (${t.maxMb >= 1024 ? t.maxMb / 1024 + ' Go' : t.maxMb + ' Mo'})`)
+  protected readonly acceptedTypes = Object.keys(ALLOWED_MIME_TYPES).join(',') + ',.md';
+  protected readonly typeHelp = Object.values(ALLOWED_MIME_TYPES)
+    .map((t) => `${t.label} (${formatSize(t.maxSize)})`)
     .join(', ');
   protected readonly uploadTarget = signal<string>('');
   protected readonly uploadTitle = signal('');
@@ -157,13 +157,15 @@ export class CaseEditor implements OnInit {
     if (!file) return;
     const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
     const type = file.type || EXTENSION_TYPES[ext] || '';
-    const rule = ACCEPTED_FILE_TYPES[type];
+    const rule = ALLOWED_MIME_TYPES[type];
     if (!rule) {
       this.error.set(`Type de fichier non accepté. Formats : ${this.typeHelp}.`);
       return;
     }
-    if (file.size > rule.maxMb * 1024 * 1024) {
-      this.error.set(`Fichier trop volumineux (max ${rule.maxMb} Mo pour ${rule.label}).`);
+    if (file.size > rule.maxSize) {
+      this.error.set(
+        `Fichier trop volumineux (max ${formatSize(rule.maxSize)} pour ${rule.label}).`,
+      );
       return;
     }
     const typed = file.type ? file : new File([file], file.name, { type });
@@ -189,11 +191,11 @@ export class CaseEditor implements OnInit {
       });
   }
 
-  moveAsset(asset: Asset, stepId: string): void {
+  moveAsset(asset: AssetView, stepId: string): void {
     this.call(this.studio.updateAsset(asset.id, { stepId: stepId || null }), () => this.load());
   }
 
-  deleteAsset(asset: Asset): void {
+  deleteAsset(asset: AssetView): void {
     if (!confirm(`Supprimer « ${asset.title} » ?`)) return;
     this.call(this.studio.removeAsset(asset.id), () => this.load());
   }
@@ -220,7 +222,7 @@ export class CaseEditor implements OnInit {
     });
   }
 
-  private addAsset(asset: Asset): void {
+  private addAsset(asset: AssetView): void {
     this.detail.update((d) => (d ? { ...d, assets: [...d.assets, asset] } : d));
   }
 
@@ -239,4 +241,10 @@ export class CaseEditor implements OnInit {
       },
     });
   }
+}
+
+/** Taille lisible : « 20 Mo », « 1 Go ». */
+function formatSize(bytes: number): string {
+  const mb = bytes / 1024 / 1024;
+  return mb >= 1024 ? `${mb / 1024} Go` : `${mb} Mo`;
 }

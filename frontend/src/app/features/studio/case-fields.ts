@@ -1,6 +1,6 @@
 import { Component, input } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
-import { DIFFICULTIES, MAX_PLAYERS } from '../../core/models';
+import { DIFFICULTIES, MAX_PLAYERS } from '@enquetes/shared';
 import { CaseForm } from './case-form';
 
 /** Champs du formulaire d'enquête, partagés entre création et édition. */

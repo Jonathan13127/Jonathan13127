@@ -7,14 +7,20 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, IsNull, Repository } from 'typeorm';
 import { SYSTEM_ACTOR } from '../audit/audit-context.js';
-import { AuditEvent } from '../audit/audit-event.js';
+import {
+  AssetStatus,
+  AuditEvent,
+  canAccessPremium,
+  CaseStatus,
+  Difficulty,
+  isStaff,
+  Role,
+} from '@enquetes/shared';
 import { AuditService } from '../audit/audit.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import { canAccessPremium, isStaff, Role } from '../users/role.js';
-import { AssetStatus, CaseAsset } from './case-asset.entity.js';
+import { CaseAsset } from './case-asset.entity.js';
 import { CaseStep } from './case-step.entity.js';
-import { CaseStatus } from './case-status.js';
-import { CaseFile, Difficulty } from './case.entity.js';
+import { CaseFile } from './case.entity.js';
 import { SEED_CASES } from './cases.seed.js';
 import { toAssetView, toCaseSummary } from './serializers.js';
 

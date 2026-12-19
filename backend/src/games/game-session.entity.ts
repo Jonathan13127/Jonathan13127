@@ -8,20 +8,9 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { GameMode, GameStatus } from '@enquetes/shared';
 import { CaseFile } from '../cases/case.entity.js';
 import { User } from '../users/user.entity.js';
-
-export enum GameMode {
-  Solo = 'solo',
-  Coop = 'coop',
-}
-
-export enum GameStatus {
-  Lobby = 'lobby',
-  InProgress = 'en_cours',
-  Solved = 'resolue',
-  Abandoned = 'abandonnee',
-}
 
 /** Une partie : une enquête jouée en solo ou à plusieurs (4 max). */
 @Entity('game_sessions')

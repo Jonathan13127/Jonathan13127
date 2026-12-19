@@ -1,4 +1,4 @@
-import { Difficulty } from './case.entity.js';
+import { Difficulty } from '@enquetes/shared';
 
 interface SeedStep {
   title: string;

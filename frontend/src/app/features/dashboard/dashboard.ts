@@ -6,7 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import { errorMessage } from '../../core/api/error-message';
 import { GamesService } from '../../core/api/games.service';
 import { AuthService } from '../../core/auth/auth.service';
-import { DIFFICULTIES, GAME_STATUS_LABELS, ROLE_LABELS } from '../../core/models';
+import { DIFFICULTIES, GAME_STATUS_LABELS, ROLE_LABELS } from '@enquetes/shared';
 
 @Component({
   selector: 'app-dashboard',

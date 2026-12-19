@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom, Observable, tap } from 'rxjs';
-import { AuthResponse, Role, User } from '../models';
+import { AuthResponse, LoginInput, PublicUser, RegisterInput, Role } from '@enquetes/shared';
 
 const TOKEN_KEY = 'enquetes.token';
 
@@ -11,7 +11,7 @@ export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
 
-  private readonly _user = signal<User | null>(null);
+  private readonly _user = signal<PublicUser | null>(null);
   private _token: string | null = localStorage.getItem(TOKEN_KEY);
 
   readonly user = this._user.asReadonly();
@@ -34,31 +34,27 @@ export class AuthService {
   async restoreSession(): Promise<void> {
     if (!this._token) return;
     try {
-      this._user.set(await firstValueFrom(this.http.get<User>('/api/auth/me')));
+      this._user.set(await firstValueFrom(this.http.get<PublicUser>('/api/auth/me')));
     } catch {
       this.clearSession();
     }
   }
 
-  register(data: {
-    email: string;
-    password: string;
-    displayName: string;
-  }): Observable<AuthResponse> {
+  register(data: RegisterInput): Observable<AuthResponse> {
     return this.http
       .post<AuthResponse>('/api/auth/register', data)
       .pipe(tap((res) => this.startSession(res)));
   }
 
-  login(data: { email: string; password: string }): Observable<AuthResponse> {
+  login(data: LoginInput): Observable<AuthResponse> {
     return this.http
       .post<AuthResponse>('/api/auth/login', data)
       .pipe(tap((res) => this.startSession(res)));
   }
 
   /** Recharge le profil (ex. après un changement de rôle). */
-  refreshUser(): Observable<User> {
-    return this.http.get<User>('/api/auth/me').pipe(tap((user) => this._user.set(user)));
+  refreshUser(): Observable<PublicUser> {
+    return this.http.get<PublicUser>('/api/auth/me').pipe(tap((user) => this._user.set(user)));
   }
 
   logout(): void {

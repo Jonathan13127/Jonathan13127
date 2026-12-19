@@ -1,4 +1,11 @@
-import { canAccessPremium, Role } from '../users/role.js';
+import {
+  type AssetView,
+  canAccessPremium,
+  type CaseSummary,
+  type PlayerStep,
+  Role,
+  type StudioStep,
+} from '@enquetes/shared';
 import { CaseAsset } from './case-asset.entity.js';
 import { CaseStep } from './case-step.entity.js';
 import { CaseFile } from './case.entity.js';
@@ -7,7 +14,7 @@ import { CaseFile } from './case.entity.js';
 export function toCaseSummary(
   c: CaseFile & { stepCount?: number },
   role: Role,
-) {
+): CaseSummary {
   return {
     id: c.id,
     slug: c.slug,
@@ -25,7 +32,7 @@ export function toCaseSummary(
 }
 
 /** Étape côté joueur : sans les réponses. */
-export function toPlayerStep(step: CaseStep) {
+export function toPlayerStep(step: CaseStep): PlayerStep {
   return {
     id: step.id,
     position: step.position,
@@ -37,7 +44,7 @@ export function toPlayerStep(step: CaseStep) {
 }
 
 /** Étape côté studio : complète. */
-export function toStudioStep(step: CaseStep) {
+export function toStudioStep(step: CaseStep): StudioStep {
   return {
     ...toPlayerStep(step),
     acceptedAnswers: step.acceptedAnswers,
@@ -45,7 +52,7 @@ export function toStudioStep(step: CaseStep) {
   };
 }
 
-export function toAssetView(asset: CaseAsset, url: string | null) {
+export function toAssetView(asset: CaseAsset, url: string | null): AssetView {
   return {
     id: asset.id,
     stepId: asset.stepId,

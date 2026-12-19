@@ -7,11 +7,34 @@ définies par un scénariste ; on débloque l'étape suivante en répondant just
 ## Structure
 
 ```
+shared/           Paquet @enquetes/shared : énumérations, règles et interfaces de l'API
 backend/          API NestJS (TypeORM + SQLite, JWT, stockage objet S3)
 frontend/         Application Angular (composants standalone, signaux)
 docker-compose.yml  Stockage S3 local (SeaweedFS)
 infra/            Configuration du stockage local
 ```
+
+## Code partagé (`shared/`)
+
+Le paquet `@enquetes/shared` est la seule source des types communs au backend et au
+frontend ; les deux l'importent (`import { CaseStatus } from '@enquetes/shared'`) :
+
+| Fichier | Contenu |
+|---------|---------|
+| `roles.ts` | `Role`, `ROLE_LABELS`, `canAccessPremium`, `canEditContent`, `isStaff` |
+| `cases.ts` | `Difficulty`, `CaseStatus`, `CASE_STATUS_LABELS`, `CASE_TRANSITIONS`, `allowedTransitions`, `MAX_PLAYERS` |
+| `games.ts` | `GameMode`, `GameStatus`, `GAME_STATUS_LABELS` |
+| `assets.ts` | `AssetKind`, `AssetStatus`, `ALLOWED_MIME_TYPES` (formats et tailles max) |
+| `audit.ts` | `AuditEvent`, `AuditTargetType`, `AUDIT_EVENT_LABELS`, `CaseChange` |
+| `api.ts` | Corps des requêtes (`…Input`) et des réponses (`GameView`, `StudioCaseDetail`, `Page<AuditEntryView>`…) |
+
+- Les énumérations sont des objets `as const` doublés d'un type union : `CaseStatus.Active`
+  côté code, et la chaîne `'Active'` reste acceptée (gabarits Angular, JSON).
+- Le backend s'y tient : ses DTO `implements` les `…Input`, ses réponses sont typées avec
+  les interfaces de `api.ts`. Les dates circulent en chaînes ISO 8601.
+- Le paquet est compilé (`shared/dist`) et lié par `"@enquetes/shared": "file:../shared"`.
+  Après une modification : `npm run build` dans `shared/` (ou `npm run watch`), puis
+  relancer `ng serve`, qui met le paquet en cache.
 
 ## Rôles
 
@@ -29,7 +52,7 @@ En coop, seul l'hôte doit avoir accès à une enquête premium ; ses invités l
 ## Cycle de vie d'un dossier
 
 Statuts : `EnEcriture` → `EnRelecture` → `Active` ⇄ `Inactive`. Les transitions et les
-rôles autorisés sont dans `backend/src/cases/case-status.ts` (`CASE_TRANSITIONS`) :
+rôles autorisés sont dans `shared/src/cases.ts` (`CASE_TRANSITIONS`) :
 
 | De | Vers | Qui |
 |----|------|-----|
@@ -148,14 +171,18 @@ Prérequis : Node.js 22+, Docker.
 # Stockage S3 (http://localhost:8333)
 docker compose up -d
 
+# Code partagé : à installer en premier (compile shared/dist)
+cd shared
+npm install
+
 # API (http://localhost:3000)
-cd backend
+cd ../backend
 cp .env.example .env   # renseigner JWT_SECRET et ADMIN_EMAILS
 npm install
 npm run start:dev
 
 # Front (http://localhost:4200, /api est relayé vers le backend)
-cd frontend
+cd ../frontend
 npm install
 npm start
 ```

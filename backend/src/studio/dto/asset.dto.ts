@@ -8,9 +8,13 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { ALLOWED_MIME_TYPES } from '../../cases/asset-types.js';
+import {
+  ALLOWED_MIME_TYPES,
+  type UpdateAssetInput,
+  type UploadRequestInput,
+} from '@enquetes/shared';
 
-export class RequestUploadDto {
+export class RequestUploadDto implements UploadRequestInput {
   @IsString()
   @MinLength(1)
   @MaxLength(255)
@@ -37,7 +41,7 @@ export class RequestUploadDto {
   title?: string;
 }
 
-export class UpdateAssetDto {
+export class UpdateAssetDto implements UpdateAssetInput {
   @IsOptional()
   @IsString()
   @MinLength(1)

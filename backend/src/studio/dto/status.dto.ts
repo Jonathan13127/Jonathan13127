@@ -1,7 +1,7 @@
 import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
-import { CaseStatus } from '../../cases/case-status.js';
+import { CaseStatus, type ChangeStatusInput } from '@enquetes/shared';
 
-export class ChangeStatusDto {
+export class ChangeStatusDto implements ChangeStatusInput {
   @IsEnum(CaseStatus)
   status: CaseStatus;
 

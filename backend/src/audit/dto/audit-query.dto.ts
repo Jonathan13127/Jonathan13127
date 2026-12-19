@@ -8,9 +8,13 @@ import {
   Max,
   Min,
 } from 'class-validator';
-import { AuditEvent, AuditTargetType } from '../audit-event.js';
+import {
+  AuditEvent,
+  type AuditQueryInput,
+  AuditTargetType,
+} from '@enquetes/shared';
 
-export class AuditQuery {
+export class AuditQuery implements AuditQueryInput {
   @IsOptional()
   @IsEnum(AuditTargetType)
   targetType?: AuditTargetType;

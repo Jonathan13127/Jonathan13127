@@ -2,23 +2,22 @@ import { HttpClient, HttpEvent, HttpEventType } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { concat, filter, map, Observable, switchMap } from 'rxjs';
 import {
-  Asset,
+  AssetView,
   CaseInput,
   CaseStatus,
+  ChangeStatusInput,
+  ReorderStepsInput,
   StepInput,
   StudioCase,
   StudioCaseDetail,
   StudioStep,
-} from '../models';
-
-interface UploadTicket {
-  asset: Asset;
-  uploadUrl: string;
-  uploadHeaders: Record<string, string>;
-}
+  UpdateAssetInput,
+  UploadRequestInput,
+  UploadTicket,
+} from '@enquetes/shared';
 
 /** Progression d'un envoi : pourcentage, puis le média confirmé. */
-export type UploadEvent = { progress: number } | { asset: Asset };
+export type UploadEvent = { progress: number } | { asset: AssetView };
 
 @Injectable({ providedIn: 'root' })
 export class StudioService {
@@ -44,7 +43,7 @@ export class StudioService {
     return this.http.post<StudioCaseDetail>(`/api/studio/cases/${id}/status`, {
       status,
       comment,
-    });
+    } satisfies ChangeStatusInput);
   }
 
   remove(id: string): Observable<void> {
@@ -64,14 +63,13 @@ export class StudioService {
   }
 
   reorderSteps(caseId: string, stepIds: string[]): Observable<StudioCaseDetail> {
-    return this.http.put<StudioCaseDetail>(`/api/studio/cases/${caseId}/steps/order`, { stepIds });
+    return this.http.put<StudioCaseDetail>(`/api/studio/cases/${caseId}/steps/order`, {
+      stepIds,
+    } satisfies ReorderStepsInput);
   }
 
-  updateAsset(
-    assetId: string,
-    input: { title?: string; stepId?: string | null },
-  ): Observable<Asset> {
-    return this.http.patch<Asset>(`/api/studio/assets/${assetId}`, input);
+  updateAsset(assetId: string, input: UpdateAssetInput): Observable<AssetView> {
+    return this.http.patch<AssetView>(`/api/studio/assets/${assetId}`, input);
   }
 
   removeAsset(assetId: string): Observable<void> {
@@ -95,7 +93,7 @@ export class StudioService {
         size: file.size,
         title: title || undefined,
         stepId: stepId ?? undefined,
-      })
+      } satisfies UploadRequestInput)
       .pipe(
         switchMap((ticket) =>
           concat(
@@ -113,7 +111,7 @@ export class StudioService {
                 })),
               ),
             this.http
-              .post<Asset>(`/api/studio/assets/${ticket.asset.id}/confirm`, {})
+              .post<AssetView>(`/api/studio/assets/${ticket.asset.id}/confirm`, {})
               .pipe(map((asset) => ({ asset }))),
           ),
         ),

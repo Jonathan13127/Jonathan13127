@@ -1,0 +1,27 @@
+{
+  "name": "@enquetes/shared",
+  "version": "0.0.1",
+  "description": "Énumérations, règles et interfaces de l'API partagées par le backend et le frontend",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "watch": "tsc -p tsconfig.json --watch",
+    "prepare": "npm run build"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.2"
+  }
+}

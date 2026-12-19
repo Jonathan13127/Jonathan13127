@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Role } from '../users/role.js';
+import { Role } from '@enquetes/shared';
 import { toPublicUser } from '../users/user.entity.js';
 import { UsersService } from '../users/users.service.js';
 

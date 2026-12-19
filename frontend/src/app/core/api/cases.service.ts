@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CaseSummary, Difficulty } from '../models';
+import { CaseSummary, Difficulty } from '@enquetes/shared';
 
 @Injectable({ providedIn: 'root' })
 export class CasesService {

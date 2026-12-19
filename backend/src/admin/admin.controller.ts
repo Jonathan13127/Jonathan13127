@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator.js';
 import { Roles } from '../auth/roles.decorator.js';
-import { Role } from '../users/role.js';
+import { Role } from '@enquetes/shared';
 import { AdminService } from './admin.service.js';
 import { SearchUsersQuery, SetRoleDto } from './dto/admin.dto.js';
 

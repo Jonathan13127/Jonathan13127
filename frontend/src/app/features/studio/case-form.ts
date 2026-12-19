@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { NonNullableFormBuilder, Validators } from '@angular/forms';
-import { CaseInput, MAX_PLAYERS } from '../../core/models';
+import { CaseInput, MAX_PLAYERS } from '@enquetes/shared';
 
 /** Formulaire des informations générales d'une enquête (création et édition). */
 export function createCaseForm(initial?: Partial<CaseInput>) {

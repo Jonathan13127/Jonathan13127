@@ -2,6 +2,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import type { AuditEntryView, Page } from '@enquetes/shared';
 import { DataSource } from 'typeorm';
 import { AppModule } from './../src/app.module.js';
 import { StorageService } from './../src/storage/storage.service.js';
@@ -126,14 +127,8 @@ describe('API (e2e)', () => {
     let stepIds: string[];
 
     const history = async (who = 'relec') =>
-      (await as(who).get(`/audit?targetId=${caseId}`).expect(200)).body as {
-        total: number;
-        items: {
-          event: string;
-          actor: { id: string; name: string };
-          details: Record<string, unknown>;
-        }[];
-      };
+      (await as(who).get(`/audit?targetId=${caseId}`).expect(200))
+        .body as Page<AuditEntryView>;
 
     it('le scénariste crée un dossier en écriture, en étapes, avec un média', async () => {
       const created = await as('scenar')
@@ -425,9 +420,7 @@ describe('API (e2e)', () => {
           targetId: caseId,
           targetLabel: 'Le Chat Noir',
         });
-        expect(
-          Date.parse((item as { occurredAt: string }).occurredAt),
-        ).not.toBeNaN();
+        expect(Date.parse(item.occurredAt)).not.toBeNaN();
       }
 
       const statusOnly = await as('scenar')

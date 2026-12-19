@@ -4,17 +4,13 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { PublicUser, toPublicUser, User } from '../users/user.entity.js';
+import type { AuthResponse, PublicUser } from '@enquetes/shared';
+import { toPublicUser, User } from '../users/user.entity.js';
 import { UsersService } from '../users/users.service.js';
 import type { JwtPayload } from './current-user.decorator.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { hashPassword, verifyPassword } from './password.js';
-
-export interface AuthResponse {
-  accessToken: string;
-  user: PublicUser;
-}
 
 @Injectable()
 export class AuthService {

@@ -4,7 +4,7 @@ import {
   Entity,
   PrimaryGeneratedColumn,
 } from 'typeorm';
-import { Role } from './role.js';
+import { type PlayerSummary, type PublicUser, Role } from '@enquetes/shared';
 
 @Entity('users')
 export class User {
@@ -27,29 +27,14 @@ export class User {
   createdAt: Date;
 }
 
-/** Représentation publique d'un utilisateur (jamais le hash du mot de passe). */
-export interface PublicUser {
-  id: string;
-  email: string;
-  displayName: string;
-  role: Role;
-  createdAt: Date;
-}
-
 export function toPublicUser(user: User): PublicUser {
   return {
     id: user.id,
     email: user.email,
     displayName: user.displayName,
     role: user.role,
-    createdAt: user.createdAt,
+    createdAt: user.createdAt.toISOString(),
   };
-}
-
-/** Version réduite pour les coéquipiers (sans e-mail). */
-export interface PlayerSummary {
-  id: string;
-  displayName: string;
 }
 
 export function toPlayerSummary(user: User): PlayerSummary {

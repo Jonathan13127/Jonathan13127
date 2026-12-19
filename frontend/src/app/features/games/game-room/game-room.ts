@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { errorMessage } from '../../../core/api/error-message';
 import { GamesService } from '../../../core/api/games.service';
-import { Dossier, GAME_STATUS_LABELS, GameView, PlayerStep } from '../../../core/models';
+import { Dossier, GAME_STATUS_LABELS, GameView, DossierStep } from '@enquetes/shared';
 import { AssetViewer } from '../../../shared/asset-viewer/asset-viewer';
 
 /** Intervalle de rafraîchissement en coop (en attendant le temps réel). */
@@ -36,7 +36,7 @@ export class GameRoom implements OnInit {
   protected readonly hints = signal<Record<number, string>>({});
   protected readonly copied = signal(false);
 
-  protected readonly currentStep = computed<PlayerStep | undefined>(() => {
+  protected readonly currentStep = computed<DossierStep | undefined>(() => {
     const g = this.game();
     return g?.status === 'en_cours'
       ? this.dossier()?.steps.find((s) => s.position === g.progress.current)
@@ -83,7 +83,7 @@ export class GameRoom implements OnInit {
     });
   }
 
-  submitAnswer(step: PlayerStep): void {
+  submitAnswer(step: DossierStep): void {
     const value = this.answer().trim();
     if (!value) return;
     this.busy.set(true);

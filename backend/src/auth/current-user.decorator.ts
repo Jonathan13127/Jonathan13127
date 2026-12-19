@@ -1,6 +1,6 @@
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
-import type { Role } from '../users/role.js';
+import type { Role } from '@enquetes/shared';
 
 export interface AuthUser {
   id: string;

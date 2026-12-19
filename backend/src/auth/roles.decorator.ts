@@ -1,5 +1,5 @@
 import { SetMetadata } from '@nestjs/common';
-import type { Role } from '../users/role.js';
+import type { Role } from '@enquetes/shared';
 
 export const ROLES_KEY = 'roles';
 
