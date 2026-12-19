@@ -6,11 +6,11 @@ import { AuditService } from './audit.service.js';
 import { AuditQuery } from './dto/audit-query.dto.js';
 
 /**
- * Lecture du journal : admins, scénaristes et relecteurs. Les événements de
+ * Lecture du journal : admins, scénaristes, relecteurs et éditeurs. Les événements de
  * compte (création, rôle, suppression) sont réservés aux admins.
  */
 @Controller('audit')
-@Roles(Role.Admin, Role.Scenarist, Role.Reviewer)
+@Roles(Role.Admin, Role.Scenarist, Role.Reviewer, Role.Editor)
 export class AuditController {
   constructor(private readonly audit: AuditService) {}
 

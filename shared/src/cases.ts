@@ -45,13 +45,18 @@ export const CASE_TRANSITIONS: Record<
   Partial<Record<CaseStatus, readonly Role[]>>
 > = {
   [CaseStatus.Draft]: {
-    [CaseStatus.InReview]: [Role.Scenarist, Role.Admin],
+    [CaseStatus.InReview]: [Role.Scenarist, Role.Editor, Role.Admin],
   },
   [CaseStatus.InReview]: {
     // Renvoi en écriture : retrait par le scénariste ou refus du relecteur.
-    [CaseStatus.Draft]: [Role.Scenarist, Role.Reviewer, Role.Admin],
+    [CaseStatus.Draft]: [
+      Role.Scenarist,
+      Role.Reviewer,
+      Role.Editor,
+      Role.Admin,
+    ],
     // Approbation : le dossier est prêt mais pas encore publié.
-    [CaseStatus.Inactive]: [Role.Reviewer, Role.Admin],
+    [CaseStatus.Inactive]: [Role.Reviewer, Role.Editor, Role.Admin],
   },
   [CaseStatus.Active]: {
     [CaseStatus.Inactive]: [Role.Admin],
@@ -60,7 +65,7 @@ export const CASE_TRANSITIONS: Record<
     // Publication (ou republication) : seul l'admin met en ligne.
     [CaseStatus.Active]: [Role.Admin],
     // Réouverture pour retravailler le dossier (il repassera en relecture).
-    [CaseStatus.Draft]: [Role.Scenarist, Role.Admin],
+    [CaseStatus.Draft]: [Role.Scenarist, Role.Editor, Role.Admin],
   },
 };
 

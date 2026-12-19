@@ -5,6 +5,8 @@ export const Role = {
   Admin: 'admin',
   Scenarist: 'scenariste',
   Reviewer: 'relecteur',
+  /** Scénariste et relecteur à la fois : écrit, soumet et relit. */
+  Editor: 'editeur',
 } as const;
 export type Role = (typeof Role)[keyof typeof Role];
 
@@ -14,6 +16,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   [Role.Admin]: 'Admin',
   [Role.Scenarist]: 'Scénariste',
   [Role.Reviewer]: 'Relecteur',
+  [Role.Editor]: 'Éditeur',
 };
 
 export const ROLES: readonly Role[] = Object.values(Role);
@@ -25,7 +28,7 @@ export function canAccessPremium(role: Role): boolean {
 
 /** Rôles qui créent et modifient les enquêtes. */
 export function canEditContent(role: Role): boolean {
-  return role === Role.Scenarist || role === Role.Admin;
+  return role === Role.Scenarist || role === Role.Editor || role === Role.Admin;
 }
 
 /** Rôles du back-office : voient les enquêtes non publiées et leur historique. */

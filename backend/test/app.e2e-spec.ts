@@ -52,6 +52,7 @@ describe('API (e2e)', () => {
       'dave',
       'erin',
       'relec',
+      'edith',
       'zoe',
     ]) {
       const res = await request(app.getHttpServer())
@@ -129,6 +130,43 @@ describe('API (e2e)', () => {
       // Le nouveau rôle s'applique sans reconnexion.
       await as('scenar').get('/studio/cases').expect(200);
       await as('scenar').get('/admin/users').expect(403);
+    });
+
+    it("l'éditeur écrit, soumet et relit, mais ne publie pas", async () => {
+      await as('edith').get('/studio/cases').expect(403);
+      await as('admin')
+        .patch(`/admin/users/${ids.edith}/role`, { role: 'editeur' })
+        .expect(200);
+
+      const created = await as('edith')
+        .post('/studio/cases', {
+          title: 'La Malle Bleue',
+          summary: 'Une malle disparaît en gare.',
+          difficulty: 'facile',
+          minPlayers: 1,
+          maxPlayers: 1,
+          estimatedMinutes: 10,
+          question: 'Qui a pris la malle ?',
+          acceptedAnswers: ['Le porteur'],
+        })
+        .expect(201);
+      const id: string = created.body.id;
+      const draft = await as('edith').get(`/studio/cases/${id}`).expect(200);
+      expect(draft.body.allowedTransitions).toEqual(['EnRelecture']);
+
+      await as('edith')
+        .post(`/studio/cases/${id}/status`, { status: 'EnRelecture' })
+        .expect(200);
+      const approved = await as('edith')
+        .post(`/studio/cases/${id}/status`, { status: 'Inactive' })
+        .expect(200);
+      expect(approved.body.allowedTransitions).toEqual(['EnEcriture']);
+      await as('edith')
+        .post(`/studio/cases/${id}/status`, { status: 'Active' })
+        .expect(403);
+      await as('edith').get(`/audit?targetId=${id}`).expect(200);
+      await as('edith').get('/admin/users').expect(403);
+      await as('edith').del(`/studio/cases/${id}`).expect(204);
     });
   });
 

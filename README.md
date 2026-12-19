@@ -81,7 +81,8 @@ frontend ; les deux l'importent (`import { CaseStatus } from '@enquetes/shared'`
 | `user` | Lance des parties (solo ou coop) et invite par code ou lien |
 | `premium` | Comme `user`, plus les enquêtes premium |
 | `scenariste` | Crée et modifie les enquêtes, leur question et leurs médias (studio) ; les soumet à relecture |
-| `relecteur` | Lit les dossiers soumis, les approuve (publication) ou les renvoie en écriture avec un motif |
+| `relecteur` | Lit les dossiers soumis, les approuve (ils passent inactifs) ou les renvoie en écriture avec un motif |
+| `editeur` | Droits du scénariste et du relecteur réunis : écrit, soumet et relit (y compris ses propres dossiers) ; ne publie pas |
 | `admin` | Attribue les rôles, supprime des comptes, active ou désactive les enquêtes ; tous les droits du back-office |
 
 ### Admin par défaut
@@ -144,12 +145,12 @@ rôles autorisés sont dans `shared/src/cases.ts` (`CASE_TRANSITIONS`) :
 
 | De | Vers | Qui |
 |----|------|-----|
-| En cours d'écriture | En attente de relecture | scénariste, admin |
-| En attente de relecture | En cours d'écriture (retrait ou refus) | scénariste, relecteur, admin |
-| En attente de relecture | Inactive (approbation) | relecteur, admin |
+| En cours d'écriture | En attente de relecture | scénariste, éditeur, admin |
+| En attente de relecture | En cours d'écriture (retrait ou refus) | scénariste, relecteur, éditeur, admin |
+| En attente de relecture | Inactive (approbation) | relecteur, éditeur, admin |
 | Inactive | Active (publication) | admin |
 | Active | Inactive (retrait du catalogue) | admin |
-| Inactive | En cours d'écriture | scénariste, admin |
+| Inactive | En cours d'écriture | scénariste, éditeur, admin |
 
 - Le contenu (infos, question, médias) n'est modifiable qu'**en cours d'écriture**.
 - Un dossier approuvé n'est pas publié : il passe **inactif**, et seul l'admin le met en
@@ -249,7 +250,7 @@ Routes (préfixe `/api`, JWT requis sauf inscription et connexion) :
   `PATCH /admin/cases/:id/settings` (`{ coopEnabled }`) · `PATCH /admin/settings` (`{ coopEnabled }`)
 - **Paramètres** : `GET /settings` (tout utilisateur connecté)
 - **Historique** : `GET /audit?targetId=&targetType=&event=&actorId=&from=&to=&limit=&offset=`
-  (admin, scénariste, relecteur ; événements de compte et de paramètre réservés aux admins)
+  (admin, scénariste, relecteur, éditeur ; événements de compte et de paramètre réservés aux admins)
 - **Temps réel** : Socket.IO `/games` (voir plus haut)
 
 ## Frontend (`frontend/src/app`)

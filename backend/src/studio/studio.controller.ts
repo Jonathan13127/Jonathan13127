@@ -18,16 +18,16 @@ import { ChangeStatusDto } from './dto/status.dto.js';
 import { StudioService } from './studio.service.js';
 
 /**
- * Back-office des dossiers. Écriture : scénaristes et admins. Lecture et
- * changement de statut : aussi les relecteurs (voir CASE_TRANSITIONS).
+ * Back-office des dossiers. Écriture : scénaristes, éditeurs et admins.
+ * Lecture et changement de statut : aussi les relecteurs (voir CASE_TRANSITIONS).
  */
 @Controller('studio')
-@Roles(Role.Scenarist, Role.Admin)
+@Roles(Role.Scenarist, Role.Editor, Role.Admin)
 export class StudioController {
   constructor(private readonly studio: StudioService) {}
 
   @Get('cases')
-  @Roles(Role.Scenarist, Role.Reviewer, Role.Admin)
+  @Roles(Role.Scenarist, Role.Reviewer, Role.Editor, Role.Admin)
   list() {
     return this.studio.list();
   }
@@ -38,14 +38,14 @@ export class StudioController {
   }
 
   @Get('cases/:id')
-  @Roles(Role.Scenarist, Role.Reviewer, Role.Admin)
+  @Roles(Role.Scenarist, Role.Reviewer, Role.Editor, Role.Admin)
   get(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.studio.get(id, user.role);
   }
 
   @Post('cases/:id/status')
   @HttpCode(200)
-  @Roles(Role.Scenarist, Role.Reviewer, Role.Admin)
+  @Roles(Role.Scenarist, Role.Reviewer, Role.Editor, Role.Admin)
   changeStatus(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,

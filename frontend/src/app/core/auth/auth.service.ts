@@ -2,7 +2,14 @@ import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom, Observable, tap } from 'rxjs';
-import { AuthResponse, LoginInput, PublicUser, RegisterInput, Role } from '@enquetes/shared';
+import {
+  AuthResponse,
+  canEditContent,
+  LoginInput,
+  PublicUser,
+  RegisterInput,
+  Role,
+} from '@enquetes/shared';
 
 const TOKEN_KEY = 'enquetes.token';
 
@@ -18,7 +25,10 @@ export class AuthService {
   readonly isLoggedIn = computed(() => this._user() !== null);
   readonly role = computed(() => this._user()?.role ?? null);
   readonly isAdmin = computed(() => this.role() === 'admin');
-  readonly canEditContent = computed(() => this.role() === 'admin' || this.role() === 'scenariste');
+  readonly canEditContent = computed(() => {
+    const role = this.role();
+    return !!role && canEditContent(role);
+  });
   readonly hasPremiumAccess = computed(() => !!this.role() && this.role() !== 'user');
 
   hasRole(...roles: Role[]): boolean {

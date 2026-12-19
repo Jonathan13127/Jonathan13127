@@ -53,7 +53,7 @@ export const routes: Routes = [
       {
         path: 'studio',
         title: 'Studio — Enquêtes',
-        canActivate: [roleGuard('scenariste', 'admin')],
+        canActivate: [roleGuard('scenariste', 'editeur', 'admin')],
         children: [
           {
             path: '',
