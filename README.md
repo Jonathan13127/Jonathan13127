@@ -80,9 +80,9 @@ frontend ; les deux l'importent (`import { CaseStatus } from '@enquetes/shared'`
 |------|--------|
 | `user` | Lance des parties (solo ou coop) et invite par code ou lien |
 | `premium` | Comme `user`, plus les enquêtes premium |
-| `scenariste` | Crée et modifie les enquêtes, leur question et leurs médias (studio) ; les soumet à relecture |
+| `scenariste` | Crée des enquêtes ; modifie leur contenu et les soumet à relecture, **uniquement pour les dossiers dont il est auteur** |
 | `relecteur` | Lit les dossiers soumis, les approuve (ils passent inactifs) ou les renvoie en écriture avec un motif |
-| `editeur` | Droits du scénariste et du relecteur réunis : écrit, soumet et relit (y compris ses propres dossiers) ; ne publie pas |
+| `editeur` | Droits du scénariste (sur ses dossiers) et du relecteur (sur tous) réunis ; relit aussi ses propres dossiers ; ne publie pas |
 | `admin` | Attribue les rôles, supprime des comptes, active ou désactive les enquêtes ; tous les droits du back-office |
 
 ### Admin par défaut
@@ -152,7 +152,15 @@ rôles autorisés sont dans `shared/src/cases.ts` (`CASE_TRANSITIONS`) :
 | Active | Inactive (retrait du catalogue) | admin |
 | Inactive | En cours d'écriture | scénariste, éditeur, admin |
 
-- Le contenu (infos, question, médias) n'est modifiable qu'**en cours d'écriture**.
+- Le contenu (infos, question, médias) n'est modifiable qu'**en cours d'écriture**, et seulement
+  par les **auteurs** du dossier (et les admins).
+- **Auteurs** : un dossier en a un ou plusieurs (table `case_authors`). Le créateur l'est
+  d'office ; un auteur ajoute un co-auteur par l'e-mail de son compte (scénariste, éditeur ou
+  admin) ou en retire un, le dernier restant. Chaque ajout ou retrait est journalisé
+  (`dossier.mise_a_jour`, action `auteurs`).
+- Hors de ses dossiers, un scénariste ne voit rien (ni le dossier, ni son historique) ; un
+  éditeur n'y agit qu'en relecteur. Un dossier sans auteur (ex. enquêtes de démonstration)
+  n'est modifiable que par un admin, qui peut lui en ajouter.
 - Un dossier approuvé n'est pas publié : il passe **inactif**, et seul l'admin le met en
   ligne. Aucun chemin ne mène à « Active » sans relecture.
 - Soumettre ou publier exige une question, au moins une réponse acceptée et aucun média en
@@ -244,13 +252,15 @@ Routes (préfixe `/api`, JWT requis sauf inscription et connexion) :
 - **Studio** : `GET|POST /studio/cases` · `GET|PATCH|DELETE /studio/cases/:id`
   (infos, `briefing`, `question`, `acceptedAnswers`, `hint`) ·
   `POST /studio/cases/:id/status` (`{ status, comment? }`) ·
+  `POST /studio/cases/:id/authors` (`{ email }`) · `DELETE /studio/cases/:id/authors/:userId` ·
   `POST /studio/cases/:id/assets` ·
   `POST /studio/assets/:id/confirm` · `PATCH|DELETE /studio/assets/:id`
 - **Admin** : `GET /admin/users?search=` · `PATCH /admin/users/:id/role` · `DELETE /admin/users/:id` ·
   `PATCH /admin/cases/:id/settings` (`{ coopEnabled }`) · `PATCH /admin/settings` (`{ coopEnabled }`)
 - **Paramètres** : `GET /settings` (tout utilisateur connecté)
 - **Historique** : `GET /audit?targetId=&targetType=&event=&actorId=&from=&to=&limit=&offset=`
-  (admin, scénariste, relecteur, éditeur ; événements de compte et de paramètre réservés aux admins)
+  (admin, scénariste, relecteur, éditeur ; événements de compte et de paramètre réservés aux admins ;
+  un scénariste ne voit que ses dossiers)
 - **Temps réel** : Socket.IO `/games` (voir plus haut)
 
 ## Frontend (`frontend/src/app`)

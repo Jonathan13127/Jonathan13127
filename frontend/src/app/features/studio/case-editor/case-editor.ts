@@ -9,6 +9,7 @@ import {
   ALLOWED_MIME_TYPES,
   AssetView,
   CaseInput,
+  PlayerSummary,
   CaseStatus,
   Role,
   StudioCaseDetail,
@@ -83,6 +84,14 @@ export class CaseEditor implements OnInit {
 
   protected readonly caseForm = createCaseForm();
 
+  /** Auteur du dossier et dossier en écriture : le contenu est modifiable. */
+  protected readonly editable = computed(() => {
+    const d = this.detail();
+    return !!d?.canEdit && d.status === 'EnEcriture';
+  });
+  protected readonly myId = computed(() => this.auth.user()?.id ?? null);
+  protected readonly authorEmail = signal('');
+
   /** Changements de statut permis à l'utilisateur (calculés par le serveur). */
   protected readonly statusActions = computed(() => {
     const d = this.detail();
@@ -133,6 +142,35 @@ export class CaseEditor implements OnInit {
     this.call(this.studio.changeStatus(this.id(), action.to, comment), (d) => {
       this.setDetail(d);
       this.notice.set(`Dossier « ${d.statusLabel} ».`);
+    });
+  }
+
+  // ---------- Auteurs ----------
+
+  addAuthor(): void {
+    const email = this.authorEmail().trim();
+    if (!email) return;
+    this.call(this.studio.addAuthor(this.id(), email), (d) => {
+      this.setDetail(d);
+      this.authorEmail.set('');
+      this.notice.set('Auteur ajouté.');
+    });
+  }
+
+  removeAuthor(author: PlayerSummary): void {
+    const self = author.id === this.myId();
+    const question = self
+      ? 'Vous retirer des auteurs ? Vous ne pourrez plus modifier ce dossier.'
+      : `Retirer ${author.displayName} des auteurs ?`;
+    if (!confirm(question)) return;
+    this.call(this.studio.removeAuthor(this.id(), author.id), () => {
+      // Un scénariste qui se retire perd l'accès au dossier.
+      if (self && this.auth.role() !== 'admin') {
+        void this.router.navigateByUrl('/studio');
+      } else {
+        this.load();
+        this.notice.set('Auteur retiré.');
+      }
     });
   }
 
@@ -219,6 +257,11 @@ export class CaseEditor implements OnInit {
 
   private setDetail(d: StudioCaseDetail): void {
     this.detail.set(d);
+    const editable = !!d.canEdit && d.status === 'EnEcriture';
+    for (const form of [this.caseForm, this.puzzleForm]) {
+      if (editable) form.enable();
+      else form.disable();
+    }
     this.caseForm.reset({
       title: d.title,
       summary: d.summary,

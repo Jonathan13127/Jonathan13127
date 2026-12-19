@@ -2,6 +2,7 @@ import { HttpClient, HttpEvent, HttpEventType } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { concat, filter, map, Observable, switchMap } from 'rxjs';
 import {
+  AddAuthorInput,
   AssetView,
   CaseInput,
   CaseStatus,
@@ -41,6 +42,16 @@ export class StudioService {
       status,
       comment,
     } satisfies ChangeStatusInput);
+  }
+
+  addAuthor(id: string, email: string): Observable<StudioCaseDetail> {
+    return this.http.post<StudioCaseDetail>(`/api/studio/cases/${id}/authors`, {
+      email,
+    } satisfies AddAuthorInput);
+  }
+
+  removeAuthor(id: string, userId: string): Observable<void> {
+    return this.http.delete<void>(`/api/studio/cases/${id}/authors/${userId}`);
   }
 
   remove(id: string): Observable<void> {

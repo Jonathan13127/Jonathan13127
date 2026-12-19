@@ -18,14 +18,17 @@ import {
   type CaseSettingsInput,
   CaseChange,
   CaseStatus,
+  canEditContent,
   DELETABLE_STATUSES,
   GameStatus,
   GameUpdateType,
-  Role,
+  type Role,
+  roleOnCase,
   type StudioCase,
   type StudioCaseDetail,
   type UploadTicket,
 } from '@enquetes/shared';
+import type { AuthUser } from '../auth/current-user.decorator.js';
 import { AuditDetails } from '../audit/audit-log.entity.js';
 import { AuditService } from '../audit/audit.service.js';
 import { diffFields } from '../audit/diff.js';
@@ -36,8 +39,13 @@ import { hasQuestion, toAssetView } from '../cases/serializers.js';
 import { GameEventsBus } from '../games/game-events.bus.js';
 import { GameSession } from '../games/game-session.entity.js';
 import { StorageService } from '../storage/storage.service.js';
+import { toPlayerSummary, User } from '../users/user.entity.js';
+import { normalizeEmail } from '../users/users.service.js';
 import { CreateCaseDto, UpdateCaseDto } from './dto/case.dto.js';
 import { RequestUploadDto, UpdateAssetDto } from './dto/asset.dto.js';
+
+/** Utilisateur qui agit : ses droits sur un dossier dépendent de son rôle et de ses dossiers. */
+export type Actor = Pick<AuthUser, 'id' | 'role'>;
 
 @Injectable()
 export class StudioService {
@@ -52,8 +60,14 @@ export class StudioService {
 
   // ---------- Enquêtes ----------
 
-  async list(): Promise<StudioCase[]> {
-    const list = await this.cases.find({ order: { updatedAt: 'DESC' } });
+  /** Dossiers visibles par l'utilisateur : un scénariste ne voit que les siens. */
+  async list(actor: Actor): Promise<StudioCase[]> {
+    const list = (
+      await this.cases.find({
+        relations: { authors: true },
+        order: { updatedAt: 'DESC' },
+      })
+    ).filter((c) => roleOn(c, actor) !== null);
     const assets = await countByCase(
       this.assets,
       list.map((c) => c.id),
@@ -65,9 +79,10 @@ export class StudioService {
     );
   }
 
-  /** Dossier complet ; avec un rôle, indique aussi les statuts accessibles. */
-  async get(id: string, role?: Role): Promise<StudioCaseDetail> {
+  /** Dossier complet ; pour un utilisateur, indique aussi ce qu'il peut y faire. */
+  async get(id: string, actor?: Actor): Promise<StudioCaseDetail> {
     const caseFile = await this.findCase(id);
+    const role = actor ? this.assertCanRead(caseFile, actor) : null;
     const assets = await this.assets.find({
       where: { caseFileId: id },
       order: { createdAt: 'ASC' },
@@ -76,8 +91,9 @@ export class StudioService {
       ...toStudioCaseSummary(
         Object.assign(caseFile, { assetCount: assets.length }),
       ),
-      ...(role && {
+      ...(actor && {
         allowedTransitions: allowedTransitions(caseFile.status, role),
+        canEdit: canEditContent(role!),
       }),
       briefing: caseFile.briefing,
       question: caseFile.question,
@@ -96,7 +112,8 @@ export class StudioService {
     };
   }
 
-  async create(dto: CreateCaseDto, role?: Role) {
+  /** Le créateur devient le premier auteur du dossier. */
+  async create(dto: CreateCaseDto, actor: Actor) {
     assertPlayers(dto.minPlayers, dto.maxPlayers);
     const slug = await this.uniqueSlug(dto.title);
     const caseFile = await this.dataSource.transaction(async (em) => {
@@ -115,6 +132,7 @@ export class StudioService {
           hint: dto.hint?.trim() || null,
           status: CaseStatus.Draft,
           slug,
+          authors: [{ id: actor.id } as User],
         }),
       );
       await this.audit.record(
@@ -128,11 +146,11 @@ export class StudioService {
       );
       return created;
     });
-    return this.get(caseFile.id, role);
+    return this.get(caseFile.id, actor);
   }
 
-  async update(id: string, dto: UpdateCaseDto, role?: Role) {
-    const caseFile = await this.findEditableCase(id);
+  async update(id: string, dto: UpdateCaseDto, actor: Actor) {
+    const caseFile = await this.findEditableCase(id, actor);
     assertPlayers(
       dto.minPlayers ?? caseFile.minPlayers,
       dto.maxPlayers ?? caseFile.maxPlayers,
@@ -162,15 +180,21 @@ export class StudioService {
         await this.recordUpdate(em, caseFile, CaseChange.Info, { changes });
       });
     }
-    return this.get(id, role);
+    return this.get(id, actor);
   }
 
   /**
    * Fait avancer le dossier dans son cycle (écriture, relecture, actif,
    * inactif) selon CASE_TRANSITIONS et le rôle de l'auteur.
    */
-  async changeStatus(id: string, to: CaseStatus, role: Role, comment?: string) {
+  async changeStatus(
+    id: string,
+    to: CaseStatus,
+    actor: Actor,
+    comment?: string,
+  ) {
     const caseFile = await this.findCase(id);
+    const role = this.assertCanRead(caseFile, actor);
     const from = caseFile.status;
     const allowedRoles = CASE_TRANSITIONS[from][to];
     if (!allowedRoles) {
@@ -229,7 +253,7 @@ export class StudioService {
         actor: null,
       });
     }
-    return this.get(id, role);
+    return this.get(id, actor);
   }
 
   /**
@@ -251,8 +275,9 @@ export class StudioService {
     return this.get(id);
   }
 
-  async remove(id: string) {
+  async remove(id: string, actor: Actor) {
     const caseFile = await this.findCase(id);
+    this.assertCanEdit(caseFile, actor);
     if (!DELETABLE_STATUSES.includes(caseFile.status)) {
       throw new ConflictException(
         `Un dossier « ${CASE_STATUS_LABELS[caseFile.status]} » ne peut pas être supprimé : il doit être en écriture ou inactif`,
@@ -274,6 +299,60 @@ export class StudioService {
     await this.storage.deletePrefix(caseStoragePrefix(id));
   }
 
+  // ---------- Auteurs ----------
+
+  /**
+   * Ajoute un co-auteur, désigné par l'e-mail de son compte. Possible quel
+   * que soit le statut : la liste des auteurs n'est pas du contenu relu.
+   */
+  async addAuthor(id: string, email: string, actor: Actor) {
+    const caseFile = await this.findCase(id);
+    this.assertCanEdit(caseFile, actor);
+    const user = await this.dataSource
+      .getRepository(User)
+      .findOneBy({ email: normalizeEmail(email) });
+    if (!user) throw new NotFoundException('Aucun compte avec cet e-mail');
+    if (!canEditContent(user.role)) {
+      throw new BadRequestException(
+        'Seuls les scénaristes, les éditeurs et les admins peuvent être auteurs',
+      );
+    }
+    if (!caseFile.authors.some((a) => a.id === user.id)) {
+      await this.dataSource.transaction(async (em) => {
+        await em
+          .createQueryBuilder()
+          .relation(CaseFile, 'authors')
+          .of(id)
+          .add(user.id);
+        await this.recordUpdate(em, caseFile, CaseChange.Authors, {
+          added: toPlayerSummary(user),
+        });
+      });
+    }
+    return this.get(id, actor);
+  }
+
+  /** Retire un auteur ; le dossier en garde toujours au moins un. */
+  async removeAuthor(id: string, userId: string, actor: Actor) {
+    const caseFile = await this.findCase(id);
+    this.assertCanEdit(caseFile, actor);
+    const author = caseFile.authors.find((a) => a.id === userId);
+    if (!author) throw new NotFoundException("Ce compte n'est pas auteur");
+    if (caseFile.authors.length === 1) {
+      throw new ConflictException('Le dossier doit garder au moins un auteur');
+    }
+    await this.dataSource.transaction(async (em) => {
+      await em
+        .createQueryBuilder()
+        .relation(CaseFile, 'authors')
+        .of(id)
+        .remove(userId);
+      await this.recordUpdate(em, caseFile, CaseChange.Authors, {
+        removed: toPlayerSummary(author),
+      });
+    });
+  }
+
   // ---------- Médias ----------
 
   /**
@@ -284,8 +363,9 @@ export class StudioService {
   async requestUpload(
     caseId: string,
     dto: RequestUploadDto,
+    actor: Actor,
   ): Promise<UploadTicket> {
-    await this.findEditableCase(caseId);
+    await this.findEditableCase(caseId, actor);
     const type = ALLOWED_MIME_TYPES[dto.mimeType];
     if (dto.size > type.maxSize) {
       throw new BadRequestException(
@@ -318,9 +398,9 @@ export class StudioService {
   }
 
   /** Vérifie que le fichier est bien arrivé et conforme, puis le rend disponible. */
-  async confirmAsset(assetId: string) {
+  async confirmAsset(assetId: string, actor: Actor) {
     const asset = await this.findAsset(assetId);
-    const caseFile = await this.findEditableCase(asset.caseFileId);
+    const caseFile = await this.findEditableCase(asset.caseFileId, actor);
     if (asset.status === AssetStatus.Ready) {
       return toAssetView(
         asset,
@@ -356,9 +436,9 @@ export class StudioService {
     );
   }
 
-  async updateAsset(assetId: string, dto: UpdateAssetDto) {
+  async updateAsset(assetId: string, dto: UpdateAssetDto, actor: Actor) {
     const asset = await this.findAsset(assetId);
-    const caseFile = await this.findEditableCase(asset.caseFileId);
+    const caseFile = await this.findEditableCase(asset.caseFileId, actor);
     const changes = diffFields(asset, { title: dto.title?.trim() });
     if (Object.keys(changes).length > 0) {
       await this.dataSource.transaction(async (em) => {
@@ -384,9 +464,9 @@ export class StudioService {
     );
   }
 
-  async removeAsset(assetId: string) {
+  async removeAsset(assetId: string, actor: Actor) {
     const asset = await this.findAsset(assetId);
-    const caseFile = await this.findEditableCase(asset.caseFileId);
+    const caseFile = await this.findEditableCase(asset.caseFileId, actor);
     await this.dataSource.transaction(async (em) => {
       await em.delete(CaseAsset, { id: asset.id });
       if (asset.status === AssetStatus.Ready) {
@@ -401,14 +481,36 @@ export class StudioService {
   // ---------- Utilitaires ----------
 
   private async findCase(id: string) {
-    const found = await this.cases.findOneBy({ id });
+    const found = await this.cases.findOne({
+      where: { id },
+      relations: { authors: true },
+    });
     if (!found) throw new NotFoundException('Enquête introuvable');
     return found;
   }
 
-  /** Le contenu n'est modifiable qu'en écriture. */
-  private async findEditableCase(id: string) {
+  /** Rôle de l'utilisateur sur ce dossier ; refus s'il ne doit pas le voir. */
+  private assertCanRead(caseFile: CaseFile, actor: Actor): Role {
+    const role = roleOn(caseFile, actor);
+    if (!role) {
+      throw new ForbiddenException("Vous n'êtes pas auteur de ce dossier");
+    }
+    return role;
+  }
+
+  /** Seuls les auteurs du dossier et les admins le modifient. */
+  private assertCanEdit(caseFile: CaseFile, actor: Actor) {
+    if (!canEditContent(this.assertCanRead(caseFile, actor))) {
+      throw new ForbiddenException(
+        'Seuls les auteurs du dossier peuvent le modifier',
+      );
+    }
+  }
+
+  /** Le contenu n'est modifiable qu'en écriture, et par ses auteurs. */
+  private async findEditableCase(id: string, actor: Actor) {
     const caseFile = await this.findCase(id);
+    this.assertCanEdit(caseFile, actor);
     if (caseFile.status !== CaseStatus.Draft) {
       throw new ConflictException(
         `Dossier « ${CASE_STATUS_LABELS[caseFile.status]} » : repassez-le en écriture pour le modifier`,
@@ -511,8 +613,29 @@ function toStudioCaseSummary(
     coopEnabled: c.coopEnabled,
     hasQuestion: hasQuestion(c),
     assetCount: c.assetCount ?? 0,
+    authors: (c.authors ?? []).map(toPlayerSummary),
     updatedAt: c.updatedAt.toISOString(),
   };
+}
+
+/** Rôle de l'utilisateur sur ce dossier (voir roleOnCase). */
+function roleOn(caseFile: CaseFile, actor: Actor): Role | null {
+  return roleOnCase(
+    actor.role,
+    caseFile.authors.some((a) => a.id === actor.id),
+  );
+}
+
+/** Identifiants des dossiers dont l'utilisateur est auteur. */
+export async function authoredCaseIds(
+  dataSource: DataSource,
+  userId: string,
+): Promise<string[]> {
+  const rows = await dataSource.getRepository(CaseFile).find({
+    select: { id: true },
+    where: { authors: { id: userId } },
+  });
+  return rows.map((r) => r.id);
 }
 
 function assetDetails(asset: CaseAsset) {

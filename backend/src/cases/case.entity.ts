@@ -2,11 +2,14 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  JoinTable,
+  ManyToMany,
   OneToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
 import type { CaseAsset } from './case-asset.entity.js';
+import { User } from '../users/user.entity.js';
 import { CaseStatus, Difficulty, MAX_PLAYERS } from '@enquetes/shared';
 
 /**
@@ -75,6 +78,18 @@ export class CaseFile {
 
   @OneToMany('CaseAsset', 'caseFile')
   assets: CaseAsset[];
+
+  /**
+   * Auteurs : seuls eux (et les admins) modifient le dossier. Le créateur en
+   * fait partie d'office ; un compte supprimé disparaît de la liste.
+   */
+  @ManyToMany(() => User, { onDelete: 'CASCADE' })
+  @JoinTable({
+    name: 'case_authors',
+    joinColumn: { name: 'caseId' },
+    inverseJoinColumn: { name: 'userId' },
+  })
+  authors: User[];
 
   @CreateDateColumn()
   createdAt: Date;

@@ -53,5 +53,7 @@ export const CaseChange = {
   AssetRemoved: 'media.suppression',
   /** Réglage d'exploitation (ex. coop activée), modifiable par un admin. */
   Settings: 'parametres',
+  /** Ajout ou retrait d'un auteur. */
+  Authors: 'auteurs',
 } as const;
 export type CaseChange = (typeof CaseChange)[keyof typeof CaseChange];

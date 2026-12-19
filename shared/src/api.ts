@@ -256,12 +256,16 @@ export interface StudioCase {
   /** Question et au moins une réponse saisies. */
   hasQuestion: boolean;
   assetCount: number;
+  /** Seuls les auteurs (et les admins) modifient le dossier. */
+  authors: PlayerSummary[];
   updatedAt: IsoDate;
 }
 
 export interface StudioCaseDetail extends StudioCase {
   /** Statuts vers lesquels l'utilisateur courant peut faire passer le dossier. */
   allowedTransitions?: CaseStatus[];
+  /** L'utilisateur courant peut modifier le contenu et les auteurs (statut mis à part). */
+  canEdit?: boolean;
   briefing: string;
   question: string;
   acceptedAnswers: string[];
@@ -270,6 +274,11 @@ export interface StudioCaseDetail extends StudioCase {
 }
 
 // ---------- Paramètres ----------
+
+/** Ajout d'un co-auteur, désigné par l'e-mail de son compte. */
+export interface AddAuthorInput {
+  email: string;
+}
 
 /** Réglages d'une enquête, modifiables par un admin quel que soit son statut. */
 export interface CaseSettingsInput {

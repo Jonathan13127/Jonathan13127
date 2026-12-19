@@ -23,7 +23,7 @@
           {{ action.label }}
         </button>
       }
-      @if (d.status === 'EnEcriture' || d.status === 'Inactive') {
+      @if (d.canEdit && (d.status === 'EnEcriture' || d.status === 'Inactive')) {
         <button type="button" class="btn btn--ghost btn--danger" (click)="deleteCase()">
           Supprimer
         </button>
@@ -31,7 +31,11 @@
     </div>
   </header>
 
-  @if (d.status === 'EnEcriture') {
+  @if (!d.canEdit) {
+    <p class="alert alert--info">
+      Dossier « {{ d.statusLabel }} » : vous le relisez, seuls ses auteurs peuvent le modifier.
+    </p>
+  } @else if (d.status === 'EnEcriture') {
     <p class="alert alert--info">
       En cours d'écriture : soumettez le dossier à relecture pour qu'il soit publié.
     </p>
@@ -53,12 +57,58 @@
     <p class="alert alert--success">{{ message }}</p>
   }
 
+  <section class="card">
+    <h2>Auteurs</h2>
+    <p class="muted">Seuls les auteurs (et les admins) modifient ce dossier.</p>
+    <ul class="authors">
+      @for (a of d.authors; track a.id) {
+        <li class="author">
+          {{ a.displayName }}
+          @if (a.id === myId()) {
+            <span class="muted">(vous)</span>
+          }
+          @if (d.canEdit && d.authors.length > 1) {
+            <button
+              type="button"
+              class="btn btn--icon btn--danger"
+              [disabled]="saving()"
+              (click)="removeAuthor(a)"
+              [attr.aria-label]="'Retirer ' + a.displayName"
+            >
+              ✕
+            </button>
+          }
+        </li>
+      } @empty {
+        <li class="muted">Aucun auteur : seul un admin peut modifier ce dossier.</li>
+      }
+    </ul>
+    @if (d.canEdit) {
+      <form class="author-form" (submit)="$event.preventDefault(); addAuthor()">
+        <label class="field">
+          <span>Ajouter un co-auteur (e-mail de son compte)</span>
+          <input
+            type="email"
+            [value]="authorEmail()"
+            (input)="authorEmail.set($any($event.target).value)"
+            placeholder="prenom@exemple.fr"
+          />
+        </label>
+        <button type="submit" class="btn btn--ghost" [disabled]="saving() || !authorEmail().trim()">
+          Ajouter
+        </button>
+      </form>
+    }
+  </section>
+
   <form class="card" [formGroup]="caseForm" (ngSubmit)="saveInfo()">
     <h2>Informations</h2>
     <app-case-fields [form]="caseForm" />
-    <button type="submit" class="btn btn--primary" [disabled]="saving() || caseForm.pristine">
-      Enregistrer
-    </button>
+    @if (editable()) {
+      <button type="submit" class="btn btn--primary" [disabled]="saving() || caseForm.pristine">
+        Enregistrer
+      </button>
+    }
   </form>
 
   <form class="card form-grid" [formGroup]="puzzleForm" (ngSubmit)="savePuzzle()">
@@ -88,11 +138,13 @@
         Une question et au moins une réponse sont nécessaires pour soumettre le dossier à relecture.
       </p>
     }
-    <div class="actions field--wide">
-      <button type="submit" class="btn btn--primary" [disabled]="saving() || puzzleForm.pristine">
-        Enregistrer l'énigme
-      </button>
-    </div>
+    @if (editable()) {
+      <div class="actions field--wide">
+        <button type="submit" class="btn btn--primary" [disabled]="saving() || puzzleForm.pristine">
+          Enregistrer l'énigme
+        </button>
+      </div>
+    }
   </form>
 
   <section class="card">
@@ -101,33 +153,35 @@
       Formats : {{ typeHelp }}. Les fichiers sont envoyés directement au stockage.
     </p>
 
-    <div class="upload">
-      <label class="field">
-        <span>Titre (optionnel)</span>
-        <input
-          [value]="uploadTitle()"
-          (input)="uploadTitle.set($any($event.target).value)"
-          maxlength="120"
-        />
-      </label>
-      <label class="field">
-        <span>Fichier</span>
-        <input
-          #file
-          type="file"
-          [accept]="acceptedTypes"
-          [disabled]="uploadProgress() !== null"
-          (change)="upload(file)"
-        />
-      </label>
-    </div>
-    @if (uploadProgress(); as p) {
-      <div class="progress">
-        <div class="progress__bar" [style.width.%]="p * 100"></div>
-        <span>Envoi… {{ (p * 100).toFixed(0) }} %</span>
+    @if (editable()) {
+      <div class="upload">
+        <label class="field">
+          <span>Titre (optionnel)</span>
+          <input
+            [value]="uploadTitle()"
+            (input)="uploadTitle.set($any($event.target).value)"
+            maxlength="120"
+          />
+        </label>
+        <label class="field">
+          <span>Fichier</span>
+          <input
+            #file
+            type="file"
+            [accept]="acceptedTypes"
+            [disabled]="uploadProgress() !== null"
+            (change)="upload(file)"
+          />
+        </label>
       </div>
-    } @else if (uploadProgress() === 0) {
-      <div class="progress"><span>Préparation de l'envoi…</span></div>
+      @if (uploadProgress(); as p) {
+        <div class="progress">
+          <div class="progress__bar" [style.width.%]="p * 100"></div>
+          <span>Envoi… {{ (p * 100).toFixed(0) }} %</span>
+        </div>
+      } @else if (uploadProgress() === 0) {
+        <div class="progress"><span>Préparation de l'envoi…</span></div>
+      }
     }
 
     <div class="media-grid">
@@ -138,16 +192,18 @@
           } @else {
             <p class="muted">⏳ {{ a.title }} — envoi non terminé</p>
           }
-          <div class="asset-card__actions">
-            <button
-              type="button"
-              class="btn btn--icon btn--danger"
-              (click)="deleteAsset(a)"
-              aria-label="Supprimer"
-            >
-              ✕
-            </button>
-          </div>
+          @if (editable()) {
+            <div class="asset-card__actions">
+              <button
+                type="button"
+                class="btn btn--icon btn--danger"
+                (click)="deleteAsset(a)"
+                aria-label="Supprimer"
+              >
+                ✕
+              </button>
+            </div>
+          }
         </div>
       } @empty {
         <p class="muted">Aucune pièce pour l'instant.</p>

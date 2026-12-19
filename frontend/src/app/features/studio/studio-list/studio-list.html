@@ -27,6 +27,7 @@
       <thead>
         <tr>
           <th>Enquête</th>
+          <th>Auteurs</th>
           <th>Difficulté</th>
           <th>Question</th>
           <th>Médias</th>
@@ -43,6 +44,13 @@
                 <span class="badge badge--premium">★</span>
               }
             </td>
+            <td class="muted">
+              @for (a of c.authors; track a.id; let last = $last) {
+                {{ a.displayName }}{{ last ? '' : ', ' }}
+              } @empty {
+                —
+              }
+            </td>
             <td>
               <span class="badge" [attr.data-difficulty]="c.difficulty">{{ c.difficulty }}</span>
             </td>
@@ -57,7 +65,7 @@
           </tr>
         } @empty {
           <tr>
-            <td colspan="6" class="muted">Aucune enquête.</td>
+            <td colspan="7" class="muted">Aucune enquête.</td>
           </tr>
         }
       </tbody>

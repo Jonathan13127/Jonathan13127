@@ -69,8 +69,15 @@ export const CASE_TRANSITIONS: Record<
   },
 };
 
-/** Statuts vers lesquels `role` peut faire passer un dossier au statut `from`. */
-export function allowedTransitions(from: CaseStatus, role: Role): CaseStatus[] {
+/**
+ * Statuts vers lesquels `role` peut faire passer un dossier au statut `from`.
+ * `role` est le rôle sur ce dossier (voir roleOnCase) ; null : aucun.
+ */
+export function allowedTransitions(
+  from: CaseStatus,
+  role: Role | null,
+): CaseStatus[] {
+  if (!role) return [];
   return (Object.keys(CASE_TRANSITIONS[from]) as CaseStatus[]).filter(
     (to) => CASE_TRANSITIONS[from][to]?.includes(role) ?? false,
   );

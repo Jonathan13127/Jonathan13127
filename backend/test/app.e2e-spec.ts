@@ -53,6 +53,7 @@ describe('API (e2e)', () => {
       'erin',
       'relec',
       'edith',
+      'scott',
       'zoe',
     ]) {
       const res = await request(app.getHttpServer())
@@ -203,6 +204,112 @@ describe('API (e2e)', () => {
       await as('edith').get(`/audit?targetId=${id}`).expect(200);
       await as('edith').get('/admin/users').expect(403);
       await as('edith').del(`/studio/cases/${id}`).expect(204);
+    });
+
+    it("seuls les auteurs d'un dossier le modifient ; il peut en avoir plusieurs", async () => {
+      await as('admin')
+        .patch(`/admin/users/${ids.scott}/role`, { role: 'scenariste' })
+        .expect(200);
+      const created = await as('scenar')
+        .post('/studio/cases', {
+          title: 'La Cave',
+          summary: 'Des bouteilles ont disparu.',
+          difficulty: 'facile',
+          minPlayers: 1,
+          maxPlayers: 1,
+          estimatedMinutes: 10,
+          question: 'Qui a vidé la cave ?',
+          acceptedAnswers: ['Le sommelier'],
+        })
+        .expect(201);
+      const id: string = created.body.id;
+      expect(created.body).toMatchObject({
+        authors: [{ id: ids.scenar, displayName: 'scenar' }],
+        canEdit: true,
+      });
+
+      // Un autre scénariste ne voit ni ne touche ce dossier.
+      const others = await as('scott').get('/studio/cases').expect(200);
+      expect(others.body.some((c: { id: string }) => c.id === id)).toBe(false);
+      await as('scott').get(`/studio/cases/${id}`).expect(403);
+      await as('scott').patch(`/studio/cases/${id}`, { hint: 'x' }).expect(403);
+      await as('scott')
+        .post(`/studio/cases/${id}/status`, { status: 'EnRelecture' })
+        .expect(403);
+      await as('scott').del(`/studio/cases/${id}`).expect(403);
+      await as('scott')
+        .post(`/studio/cases/${id}/authors`, { email: 'scott@example.com' })
+        .expect(403);
+      const hidden = await as('scott').get(`/audit?targetId=${id}`).expect(200);
+      expect(hidden.body.total).toBe(0);
+
+      // Ajout d'un co-auteur par e-mail : comptes du studio uniquement.
+      await as('scenar')
+        .post(`/studio/cases/${id}/authors`, { email: 'personne@example.com' })
+        .expect(404);
+      await as('scenar')
+        .post(`/studio/cases/${id}/authors`, { email: 'alice@example.com' })
+        .expect(400);
+      const added = await as('scenar')
+        .post(`/studio/cases/${id}/authors`, { email: 'SCOTT@example.com' })
+        .expect(200);
+      expect(
+        added.body.authors.map((a: { id: string }) => a.id).sort(),
+      ).toEqual([ids.scenar, ids.scott].sort());
+
+      await as('scott')
+        .patch(`/studio/cases/${id}`, { hint: 'Le bouchon' })
+        .expect(200);
+      const visible = await as('scott')
+        .get(`/audit?targetId=${id}`)
+        .expect(200);
+      expect(visible.body.total).toBeGreaterThan(0);
+
+      // Un éditeur non auteur relit, mais ne modifie pas.
+      await as('scott')
+        .post(`/studio/cases/${id}/status`, { status: 'EnRelecture' })
+        .expect(200);
+      const review = await as('edith').get(`/studio/cases/${id}`).expect(200);
+      expect(review.body).toMatchObject({
+        canEdit: false,
+        allowedTransitions: ['EnEcriture', 'Inactive'],
+      });
+      await as('edith')
+        .post(`/studio/cases/${id}/authors`, { email: 'edith@example.com' })
+        .expect(403);
+      await as('scott')
+        .post(`/studio/cases/${id}/status`, { status: 'EnEcriture' })
+        .expect(200);
+
+      // Retrait : le dossier garde toujours au moins un auteur.
+      await as('scott')
+        .del(`/studio/cases/${id}/authors/${ids.scenar}`)
+        .expect(204);
+      await as('scenar')
+        .patch(`/studio/cases/${id}`, { hint: 'y' })
+        .expect(403);
+      await as('scott')
+        .del(`/studio/cases/${id}/authors/${ids.scott}`)
+        .expect(409);
+      await as('scott')
+        .del(`/studio/cases/${id}/authors/${ids.alice}`)
+        .expect(404);
+
+      const audit = await as('admin')
+        .get(`/audit?targetId=${id}&event=dossier.mise_a_jour`)
+        .expect(200);
+      const authorEvents = audit.body.items
+        .map((i: { details: Record<string, unknown> }) => i.details)
+        .filter((d: Record<string, unknown>) => d.action === 'auteurs');
+      expect(authorEvents).toEqual([
+        {
+          action: 'auteurs',
+          removed: { id: ids.scenar, displayName: 'scenar' },
+        },
+        { action: 'auteurs', added: { id: ids.scott, displayName: 'scott' } },
+      ]);
+
+      await as('scott').del(`/studio/cases/${id}`).expect(204);
     });
   });
 
@@ -550,7 +657,7 @@ describe('API (e2e)', () => {
         expect(Date.parse(item.occurredAt)).not.toBeNaN();
       }
 
-      const statusOnly = await as('scenar')
+      const statusOnly = await as('relec')
         .get(
           `/audit?targetId=${caseId}&event=dossier.changement_statut&limit=2`,
         )

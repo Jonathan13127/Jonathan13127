@@ -11,6 +11,7 @@ import {
   DataSource,
   EntityManager,
   FindOptionsWhere,
+  In,
   LessThanOrEqual,
   MoreThanOrEqual,
   Repository,
@@ -118,10 +119,24 @@ export class AuditService implements OnModuleInit {
    * Recherche dans le journal, du plus récent au plus ancien. Hors admin,
    * seuls les événements de dossier sont visibles.
    */
+  /**
+   * @param targetIds restreint la recherche à ces cibles (ex. les dossiers
+   *   d'un scénariste) ; absent : pas de restriction.
+   */
   async search(
     query: AuditQuery,
     viewerRole: Role,
+    targetIds?: string[],
   ): Promise<Page<AuditEntryView>> {
+    const limit = query.limit ?? 50;
+    const offset = query.offset ?? 0;
+    if (
+      targetIds &&
+      (targetIds.length === 0 ||
+        (query.targetId && !targetIds.includes(query.targetId)))
+    ) {
+      return { items: [], total: 0, limit, offset };
+    }
     let targetType = query.targetType;
     if (viewerRole !== Role.Admin) {
       if (
@@ -138,6 +153,7 @@ export class AuditService implements OnModuleInit {
     const where: FindOptionsWhere<AuditLog> = {};
     if (targetType) where.targetType = targetType;
     if (query.targetId) where.targetId = query.targetId;
+    else if (targetIds) where.targetId = In(targetIds);
     if (query.event) where.event = query.event;
     if (query.actorId) where.actorId = query.actorId;
     if (query.from && query.to) {
@@ -148,8 +164,6 @@ export class AuditService implements OnModuleInit {
       where.occurredAt = LessThanOrEqual(new Date(query.to));
     }
 
-    const limit = query.limit ?? 50;
-    const offset = query.offset ?? 0;
     const [rows, total] = await this.logs.findAndCount({
       where,
       // Ordre d'insertion = ordre chronologique exact.
